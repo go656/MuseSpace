@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>マイクロファセット・シェーダー</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+
+      :root {
+        --bg: #f4f1ec;
+        --panel: #fffdf9;
+        --panel-2: #ece7dd;
+        --ink: #23201b;
+        --ink-soft: #5c564c;
+        --line: #d8d1c2;
+        --accent: #b4551d;
+        --accent-ink: #ffffff;
+        --code-bg: #1c1a17;
+        --code-ink: #e8e2d4;
+        --shadow: 0 10px 30px rgba(60, 45, 20, 0.12);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #14120f;
+          --panel: #1e1b17;
+          --panel-2: #292520;
+          --ink: #ece5d8;
+          --ink-soft: #a89e8d;
+          --line: #3a352c;
+          --accent: #e07f3a;
+          --accent-ink: #1c130a;
+          --code-bg: #100e0c;
+          --code-ink: #e8e2d4;
+          --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+      }
+
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 48px; }
+
+      header.intro { padding: 10px 2px 18px; }
+      header.intro h1 {
+        font-size: clamp(26px, 4.5vw, 40px);
+        line-height: 1.25;
+        margin: 0 0 8px;
+        letter-spacing: 0.01em;
+      }
+      header.intro p { margin: 0; color: var(--ink-soft); max-width: 46em; font-size: 15px; }
+      header.intro .formula {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        color: var(--ink);
+      }
+
+      .stage {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 320px;
+        gap: 16px;
+        align-items: start;
+      }
+      @media (max-width: 860px) {
+        .stage { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      .viewport-card {
+        background: #0b0a09;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: var(--shadow);
+      }
+      .viewport-box { position: relative; aspect-ratio: 4 / 3; }
+      @media (max-width: 560px) { .viewport-box { aspect-ratio: 1 / 1; } }
+      canvas#gl {
+        position: absolute; inset: 0;
+        width: 100%; height: 100%;
+        display: block;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas#gl:active { cursor: grabbing; }
+      .hud {
+        position: absolute; left: 10px; bottom: 10px;
+        display: flex; gap: 8px; flex-wrap: wrap;
+        pointer-events: none;
+      }
+      .hud span {
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 11.5px;
+        color: #e8e2d4;
+        background: rgba(12, 10, 8, 0.62);
+        border: 1px solid rgba(232, 226, 212, 0.22);
+        padding: 3px 8px;
+        border-radius: 999px;
+      }
+      .hint {
+        position: absolute; right: 10px; top: 10px;
+        font-size: 11.5px; color: rgba(232,226,212,0.75);
+        background: rgba(12,10,8,0.5);
+        padding: 3px 8px; border-radius: 6px;
+        pointer-events: none;
+      }
+      .fallback {
+        position: absolute; inset: 0; display: none;
+        align-items: center; justify-content: center;
+        color: #e8e2d4; text-align: center; padding: 24px; font-size: 14px;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+        padding: 16px 16px 8px;
+      }
+      .panel h2 {
+        font-size: 13px; letter-spacing: 0.14em; margin: 4px 0 12px;
+        color: var(--ink-soft); font-weight: 700;
+      }
+      .ctl { margin-bottom: 14px; }
+      .ctl label.row {
+        display: flex; justify-content: space-between; align-items: baseline;
+        font-size: 13.5px; font-weight: 600; margin-bottom: 4px;
+      }
+      .ctl .val {
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 12.5px; color: var(--accent); font-weight: 700;
+      }
+      .ctl .desc { font-size: 11.5px; color: var(--ink-soft); margin-top: 2px; }
+      input[type="range"] {
+        width: 100%; accent-color: var(--accent); height: 32px; cursor: pointer;
+      }
+      input[type="color"] {
+        width: 52px; height: 36px; padding: 2px; border: 1px solid var(--line);
+        border-radius: 8px; background: var(--panel-2); cursor: pointer;
+      }
+      .color-row { display: flex; align-items: center; gap: 10px; }
+      .color-row .hex {
+        font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; color: var(--ink-soft);
+      }
+
+      .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 2px; }
+      .swatch {
+        display: flex; flex-direction: column; align-items: center; gap: 4px;
+        background: none; border: none; cursor: pointer; padding: 4px;
+        font-size: 11px; color: var(--ink-soft); min-width: 52px; min-height: 52px;
+      }
+      .swatch .chip {
+        width: 34px; height: 34px; border-radius: 50%;
+        border: 2px solid var(--line);
+        box-shadow: inset -6px -8px 12px rgba(0,0,0,0.28), inset 4px 6px 8px rgba(255,255,255,0.35);
+      }
+      .swatch[aria-pressed="true"] .chip { border-color: var(--accent); }
+      .swatch[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
+
+      .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+      .seg button {
+        flex: 1 1 auto;
+        border: 1px solid var(--line); background: var(--panel-2); color: var(--ink);
+        border-radius: 8px; padding: 6px 8px; font-size: 12.5px; cursor: pointer;
+        min-height: 36px;
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700;
+      }
+
+      .toggle-row { display: flex; gap: 8px; flex-wrap: wrap; }
+      .toggle-row button {
+        border: 1px solid var(--line); background: var(--panel-2); color: var(--ink);
+        border-radius: 999px; padding: 6px 14px; font-size: 12.5px; cursor: pointer; min-height: 36px;
+      }
+      .toggle-row button[aria-pressed="true"] {
+        background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700;
+      }
+
+      .ndf-card {
+        margin-top: 16px;
+        background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+        box-shadow: var(--shadow); padding: 14px 16px 10px;
+      }
+      .ndf-card h2 { font-size: 13px; letter-spacing: 0.14em; margin: 0 0 4px; color: var(--ink-soft); }
+      .ndf-card p { font-size: 12px; color: var(--ink-soft); margin: 0 0 8px; }
+      canvas#ndf { width: 100%; height: 150px; display: block; }
+
+      section.explain { margin-top: 34px; }
+      section.explain h2 { font-size: 21px; margin: 0 0 10px; }
+      section.explain h3 { font-size: 16px; margin: 22px 0 6px; }
+      section.explain p { margin: 0 0 10px; max-width: 52em; font-size: 14.5px; }
+      section.explain .term-grid {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0 4px;
+      }
+      @media (max-width: 760px) { section.explain .term-grid { grid-template-columns: minmax(0,1fr); } }
+      .term {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px;
+      }
+      .term h4 { margin: 0 0 4px; font-size: 15px; }
+      .term h4 .tag {
+        font-family: ui-monospace, Menlo, monospace; color: var(--accent); margin-right: 6px;
+      }
+      .term p { font-size: 13px; color: var(--ink-soft); margin: 0; }
+      .term .f {
+        display: block; margin-top: 8px; font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 12px; color: var(--ink); background: var(--panel-2);
+        border-radius: 6px; padding: 6px 8px; overflow-x: auto; white-space: nowrap;
+      }
+      code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.92em; }
+
+      .code-card {
+        margin-top: 16px; background: var(--code-bg); border-radius: 10px; overflow: hidden;
+        border: 1px solid var(--line);
+      }
+      .code-head {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 10px 14px; border-bottom: 1px solid rgba(232,226,212,0.14);
+      }
+      .code-head span { color: var(--code-ink); font-size: 13px; font-weight: 700; letter-spacing: 0.06em; }
+      .code-head button {
+        background: transparent; color: var(--code-ink); border: 1px solid rgba(232,226,212,0.35);
+        border-radius: 8px; padding: 5px 12px; font-size: 12.5px; cursor: pointer; min-height: 36px;
+      }
+      .code-head button:active { background: rgba(232,226,212,0.15); }
+      .code-card pre {
+        margin: 0; padding: 14px; overflow-x: auto;
+        color: var(--code-ink); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 12.5px; line-height: 1.6;
+      }
+      .tok-k { color: #e8a15c; }
+      .tok-t { color: #8fc7d9; }
+      .tok-c { color: #8a8172; font-style: italic; }
+      .tok-n { color: #c9d18a; }
+
+      footer { margin-top: 36px; font-size: 12px; color: var(--ink-soft); }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="intro">
+        <h1>マイクロファセット・シェーダー</h1>
+        <p>
+          表面を無数の微小な鏡面（マイクロファセット）の集まりとみなす Cook–Torrance 型 BRDF を WebGL で実装したデモです。
+          鏡面反射は <span class="formula">f<sub>s</sub> = D·G·F / (4·(N·L)(N·V))</span> の3つの項の積で決まります。
+          パラメータを動かして、粗さがハイライトの形を、金属度が色づきと拡散の消え方をどう変えるか確かめてください。
+        </p>
+      </header>
+
+      <div class="stage">
+        <div>
+          <div class="viewport-card">
+            <div class="viewport-box">
+              <canvas id="gl"></canvas>
+              <div class="hint">ドラッグで回転 ／ ホイールでズーム</div>
+              <div class="hud">
+                <span id="hud-mode">表示: フルBRDF</span>
+                <span id="hud-fps">— FPS</span>
+              </div>
+              <div class="fallback" id="fallback">WebGL が利用できない環境のため、レンダリングを表示できません。</div>
+            </div>
+          </div>
+
+          <div class="ndf-card">
+            <h2>法線分布関数 D（GGX）の形</h2>
+            <p>ハーフベクトルと法線のなす角 θ<sub>h</sub> に対する D の値（縦軸は √D で圧縮）。粗さを上げるとピークが低くなり裾が広がります。この「裾の長さ」が GGX の特徴で、金属のハイライトの縁のにじみを作ります。</p>
+            <canvas id="ndf" width="640" height="300"></canvas>
+          </div>
+        </div>
+
+        <aside class="panel" aria-label="パラメータ">
+          <h2>マテリアル</h2>
+
+          <div class="swatches" id="swatches" role="group" aria-label="プリセット"></div>
+
+          <div class="ctl">
+            <label class="row" for="baseColor">ベースカラー（アルベド / F0）</label>
+            <div class="color-row">
+              <input type="color" id="baseColor" value="#c8912f" />
+              <span class="hex" id="baseColorHex">#C8912F</span>
+            </div>
+            <div class="desc">金属ではこの色がそのまま反射色（F0）になり、非金属では拡散色になります。</div>
+          </div>
+
+          <div class="ctl">
+            <label class="row" for="roughness">粗さ roughness <span class="val" id="roughnessVal">0.25</span></label>
+            <input type="range" id="roughness" min="0.02" max="1" step="0.01" value="0.25" />
+            <div class="desc">マイクロファセットの法線のばらつき。0 で完全な鏡、1 で大きく乱れた面。</div>
+          </div>
+
+          <div class="ctl">
+            <label class="row" for="metalness">金属度 metalness <span class="val" id="metalnessVal">1.00</span></label>
+            <input type="range" id="metalness" min="0" max="1" step="0.01" value="1" />
+            <div class="desc">1 で拡散反射が消え、反射がベースカラーで色づきます。0 では F0 = 0.04 の無色の反射。</div>
+          </div>
+
+          <h2>ライティング</h2>
+
+          <div class="ctl">
+            <label class="row" for="lightAz">光源の方位角 <span class="val" id="lightAzVal">35°</span></label>
+            <input type="range" id="lightAz" min="-180" max="180" step="1" value="35" />
+          </div>
+          <div class="ctl">
+            <label class="row" for="lightEl">光源の仰角 <span class="val" id="lightElVal">42°</span></label>
+            <input type="range" id="lightEl" min="5" max="89" step="1" value="42" />
+          </div>
+          <div class="ctl">
+            <label class="row" for="exposure">露出 exposure <span class="val" id="exposureVal">1.00</span></label>
+            <input type="range" id="exposure" min="0.2" max="2.5" step="0.05" value="1" />
+          </div>
+
+          <h2>成分表示</h2>
+          <div class="ctl">
+            <div class="seg" id="modeSeg" role="group" aria-label="表示モード">
+              <button data-mode="0" aria-pressed="true">フル</button>
+              <button data-mode="5" aria-pressed="false">鏡面のみ</button>
+              <button data-mode="4" aria-pressed="false">拡散のみ</button>
+              <button data-mode="1" aria-pressed="false">D</button>
+              <button data-mode="2" aria-pressed="false">G</button>
+              <button data-mode="3" aria-pressed="false">F</button>
+            </div>
+            <div class="desc" id="modeDesc">D・G・F と拡散を合成した通常のレンダリングです。</div>
+          </div>
+
+          <h2>その他</h2>
+          <div class="toggle-row">
+            <button id="spinBtn" aria-pressed="true">自動回転</button>
+            <button id="envBtn" aria-pressed="true">環境反射</button>
+          </div>
+        </aside>
+      </div>
+
+      <section class="explain">
+        <h2>3つの項の役割</h2>
+        <p>
+          マイクロファセット理論では、粗い表面を「たまたま光源と視線のちょうど中間を向いた微小鏡面だけが反射に寄与する」と考えます。
+          その鏡面の割合・遮蔽・反射率を表すのが D・G・F で、この実装ではすべて GGX 系の関数を使っています。
+          上の「成分表示」で各項だけを抜き出して表示できます。
+        </p>
+        <div class="term-grid">
+          <div class="term">
+            <h4><span class="tag">D</span>法線分布関数</h4>
+            <p>ハーフベクトル H の方向を向いたマイクロファセットの密度。GGX（Trowbridge–Reitz）分布は裾が長く、ハイライトの周囲に柔らかなにじみが出ます。粗さ α が分布の幅を決めます。</p>
+            <span class="f">D = α² / ( π ((N·H)²(α²−1)+1)² )</span>
+          </div>
+          <div class="term">
+            <h4><span class="tag">G</span>幾何減衰項</h4>
+            <p>マイクロファセット同士が影を作ったり（shadowing）、反射光を遮ったり（masking）する割合。Smith モデルで入射・出射の両方向について評価し、斜めから見るほどハイライトが暗くなる効果を生みます。</p>
+            <span class="f">G = G₁(L) · G₁(V),　k = (roughness+1)² / 8</span>
+          </div>
+          <div class="term">
+            <h4><span class="tag">F</span>フレネル項</h4>
+            <p>入射角によって変わる反射率。Schlick の近似式で計算します。正面では F0（非金属 0.04、金属はベースカラー）、かすめる角度では常に 1 に近づくため、物体の縁が光ります。</p>
+            <span class="f">F = F0 + (1−F0)(1−V·H)⁵</span>
+          </div>
+        </div>
+        <p>
+          拡散反射は Lambert 項に <code>(1 − F) · (1 − metalness)</code> を掛けて、鏡面で反射した分のエネルギーを差し引いています。
+          環境反射は Karis による split-sum 近似（BRDF 積分の解析近似）を使っており、粗い面ほど環境がぼけて映ります。
+        </p>
+
+        <h3>GLSL 実装（中核部分）</h3>
+        <div class="code-card">
+          <div class="code-head">
+            <span>microfacet.glsl — Cook–Torrance GGX</span>
+            <button id="copyBtn" type="button">コードをコピー</button>
+          </div>
+          <pre id="codePre"><code><span class="tok-c">// 法線分布関数 D: GGX / Trowbridge-Reitz</span>
+<span class="tok-k">float</span> <span class="tok-t">DistributionGGX</span>(<span class="tok-k">float</span> NoH, <span class="tok-k">float</span> roughness) {
+  <span class="tok-k">float</span> a  = roughness * roughness;
+  <span class="tok-k">float</span> a2 = a * a;
+  <span class="tok-k">float</span> d  = NoH * NoH * (a2 - <span class="tok-n">1.0</span>) + <span class="tok-n">1.0</span>;
+  <span class="tok-k">return</span> a2 / (PI * d * d);
+}
+
+<span class="tok-c">// 幾何減衰項 G: Smith (Schlick-GGX, 直接光用 k = (r+1)^2 / 8)</span>
+<span class="tok-k">float</span> <span class="tok-t">GeometrySchlickGGX</span>(<span class="tok-k">float</span> NoX, <span class="tok-k">float</span> k) {
+  <span class="tok-k">return</span> NoX / (NoX * (<span class="tok-n">1.0</span> - k) + k);
+}
+<span class="tok-k">float</span> <span class="tok-t">GeometrySmith</span>(<span class="tok-k">float</span> NoL, <span class="tok-k">float</span> NoV, <span class="tok-k">float</span> roughness) {
+  <span class="tok-k">float</span> r = roughness + <span class="tok-n">1.0</span>;
+  <span class="tok-k">float</span> k = (r * r) / <span class="tok-n">8.0</span>;
+  <span class="tok-k">return</span> <span class="tok-t">GeometrySchlickGGX</span>(NoL, k) * <span class="tok-t">GeometrySchlickGGX</span>(NoV, k);
+}
+
+<span class="tok-c">// フレネル項 F: Schlick 近似</span>
+<span class="tok-k">vec3</span> <span class="tok-t">FresnelSchlick</span>(<span class="tok-k">float</span> cosTheta, <span class="tok-k">vec3</span> F0) {
+  <span class="tok-k">return</span> F0 + (<span class="tok-n">1.0</span> - F0) * <span class="tok-t">pow</span>(<span class="tok-n">1.0</span> - cosTheta, <span class="tok-n">5.0</span>);
+}
+
+<span class="tok-c">// 鏡面 BRDF の合成</span>
+<span class="tok-k">vec3</span> specular = D * G * F / (<span class="tok-n">4.0</span> * NoL * NoV);
+<span class="tok-k">vec3</span> diffuse  = albedo / PI * (<span class="tok-n">1.0</span> - F) * (<span class="tok-n">1.0</span> - metalness);
+<span class="tok-k">vec3</span> Lo = (diffuse + specular) * lightColor * NoL;</code></pre>
+        </div>
+        <p style="margin-top:12px; font-size:13px; color:var(--ink-soft);">
+          ※ ページ内の表示は抜粋です。実際に描画に使っているシェーダー全体は、このページのソース（フラグメントシェーダー文字列）にそのまま入っています。
+        </p>
+      </section>
+
+      <footer>
+        WebGL 1.0 / GLSL ES 1.0 で動作します。球体はフラグメントシェーダー内のレイ–球交差で描いており、ポリゴンメッシュは使っていません。
+      </footer>
+    </div>
+
+    <script>
+    (function () {
+      "use strict";
+
+      // ---------- state ----------
+      var state = {
+        roughness: 0.25,
+        metalness: 1.0,
+        baseColor: [0.784, 0.569, 0.184], // linear-ish (converted below)
+        baseColorHex: "#c8912f",
+        lightAz: 35, lightEl: 42,
+        exposure: 1.0,
+        mode: 0,
+        spin: true,
+        env: true,
+        yaw: 0.6, pitch: 0.35, dist: 3.4
+      };
+
+      function hexToRgb(hex) {
+        var n = parseInt(hex.slice(1), 16);
+        return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+      }
+      function srgbToLinear(c) {
+        return c.map(function (v) {
+          return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        });
+      }
+
+      // ---------- presets ----------
+      var presets = [
+        { name: "金",     hex: "#c8912f", rough: 0.25, metal: 1.0 },
+        { name: "銅",     hex: "#b56a4a", rough: 0.32, metal: 1.0 },
+        { name: "アルミ", hex: "#d8dade", rough: 0.18, metal: 1.0 },
+        { name: "鉄",     hex: "#8a8d91", rough: 0.45, metal: 1.0 },
+        { name: "プラスチック", hex: "#b3312a", rough: 0.38, metal: 0.0 },
+        { name: "陶器",   hex: "#e8e4da", rough: 0.12, metal: 0.0 }
+      ];
+      var swatchBox = document.getElementById("swatches");
+      presets.forEach(function (p, i) {
+        var b = document.createElement("button");
+        b.className = "swatch";
+        b.type = "button";
+        b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+        b.innerHTML = '<span class="chip" style="background:' + p.hex + '"></span>' + p.name;
+        b.addEventListener("click", function () {
+          setBaseColor(p.hex);
+          setSlider("roughness", p.rough);
+          setSlider("metalness", p.metal);
+          swatchBox.querySelectorAll(".swatch").forEach(function (s) { s.setAttribute("aria-pressed", "false"); });
+          b.setAttribute("aria-pressed", "true");
+        });
+        swatchBox.appendChild(b);
+      });
+
+      // ---------- controls ----------
+      var $ = function (id) { return document.getElementById(id); };
+
+      function setBaseColor(hex) {
+        state.baseColorHex = hex;
+        state.baseColor = srgbToLinear(hexToRgb(hex));
+        $("baseColor").value = hex;
+        $("baseColorHex").textContent = hex.toUpperCase();
+      }
+      function setSlider(id, v) {
+        var el = $(id);
+        el.value = v;
+        el.dispatchEvent(new Event("input"));
+      }
+
+      $("baseColor").addEventListener("input", function (e) {
+        setBaseColor(e.target.value);
+        swatchBox.querySelectorAll(".swatch").forEach(function (s) { s.setAttribute("aria-pressed", "false"); });
+      });
+      $("roughness").addEventListener("input", function (e) {
+        state.roughness = parseFloat(e.target.value);
+        $("roughnessVal").textContent = state.roughness.toFixed(2);
+        drawNDF();
+      });
+      $("metalness").addEventListener("input", function (e) {
+        state.metalness = parseFloat(e.target.value);
+        $("metalnessVal").textContent = state.metalness.toFixed(2);
+      });
+      $("lightAz").addEventListener("input", function (e) {
+        state.lightAz = parseFloat(e.target.value);
+        $("lightAzVal").textContent = state.lightAz + "°";
+      });
+      $("lightEl").addEventListener("input", function (e) {
+        state.lightEl = parseFloat(e.target.value);
+        $("lightElVal").textContent = state.lightEl + "°";
+      });
+      $("exposure").addEventListener("input", function (e) {
+        state.exposure = parseFloat(e.target.value);
+        $("exposureVal").textContent = state.exposure.toFixed(2);
+      });
+
+      var modeNames = {
+        0: "表示: フルBRDF", 1: "表示: D のみ", 2: "表示: G のみ",
+        3: "表示: F のみ", 4: "表示: 拡散のみ", 5: "表示: 鏡面のみ"
+      };
+      var modeDescs = {
+        0: "D・G・F と拡散を合成した通常のレンダリングです。",
+        1: "D（法線分布）だけを表示。ハイライトの広がりそのものです。粗さを変えると形が大きく変わります。",
+        2: "G（幾何減衰）だけを表示。1 で白、遮蔽が強いほど黒。球の縁や光の反対側で落ち込みます。",
+        3: "F（フレネル）だけを表示。正面は F0、縁に近づくほど 1 に上がっていく様子が見えます。",
+        4: "拡散反射のみ。金属度を上げると消えていきます。",
+        5: "鏡面反射のみ（直接光＋環境反射）。金属らしい見た目はほぼこの成分です。"
+      };
+      $("modeSeg").querySelectorAll("button").forEach(function (b) {
+        b.addEventListener("click", function () {
+          state.mode = parseInt(b.getAttribute("data-mode"), 10);
+          $("modeSeg").querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", "false"); });
+          b.setAttribute("aria-pressed", "true");
+          $("hud-mode").textContent = modeNames[state.mode];
+          $("modeDesc").textContent = modeDescs[state.mode];
+        });
+      });
+
+      $("spinBtn").addEventListener("click", function () {
+        state.spin = !state.spin;
+        this.setAttribute("aria-pressed", state.spin ? "true" : "false");
+      });
+      $("envBtn").addEventListener("click", function () {
+        state.env = !state.env;
+        this.setAttribute("aria-pressed", state.env ? "true" : "false");
+      });
+
+      $("copyBtn").addEventListener("click", function () {
+        var text = $("codePre").innerText;
+        var btn = this;
+        function done() {
+          btn.textContent = "コピーしました";
+          setTimeout(function () { btn.textContent = "コードをコピー"; }, 1600);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, done);
+        } else {
+          var ta = document.createElement("textarea");
+          ta.value = text; document.body.appendChild(ta); ta.select();
+          try { document.execCommand("copy"); } catch (e) {}
+          document.body.removeChild(ta); done();
+        }
+      });
+
+      // ---------- NDF plot ----------
+      function drawNDF() {
+        var cv = $("ndf"), ctx = cv.getContext("2d");
+        var W = cv.width, H = cv.height;
+        var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        ctx.clearRect(0, 0, W, H);
+        var padL = 44, padR = 14, padT = 12, padB = 30;
+        var plotW = W - padL - padR, plotH = H - padT - padB;
+        ctx.strokeStyle = dark ? "#3a352c" : "#d8d1c2";
+        ctx.fillStyle = dark ? "#a89e8d" : "#5c564c";
+        ctx.font = "20px ui-monospace, monospace";
+        ctx.lineWidth = 1;
+        for (var g = 0; g <= 4; g++) {
+          var y = padT + plotH * g / 4;
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+        }
+        for (var gx = 0; gx <= 6; gx++) {
+          var x = padL + plotW * gx / 6;
+          ctx.fillText(String(gx * 15) + "°", x - 12, H - 8);
+        }
+        ctx.fillText("√D", 6, padT + 12);
+        var a = state.roughness * state.roughness;
+        var a2 = a * a;
+        function D(th) {
+          var c = Math.cos(th);
+          var d = c * c * (a2 - 1) + 1;
+          return a2 / (Math.PI * d * d);
+        }
+        var maxV = Math.sqrt(D(0));
+        ctx.strokeStyle = dark ? "#e07f3a" : "#b4551d";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (var i = 0; i <= 180; i++) {
+          var th = (i / 180) * Math.PI / 2;
+          var v = Math.sqrt(D(th)) / maxV;
+          var px = padL + plotW * (i / 180);
+          var py = padT + plotH * (1 - Math.min(v, 1));
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      if (window.matchMedia) {
+        window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawNDF);
+      }
+
+      // ---------- WebGL ----------
+      var canvas = $("gl");
+      var gl = canvas.getContext("webgl", { antialias: false }) || canvas.getContext("experimental-webgl");
+      if (!gl) {
+        $("fallback").style.display = "flex";
+        drawNDF();
+        return;
+      }
+
+      var VERT = [
+        "attribute vec2 aPos;",
+        "varying vec2 vUv;",
+        "void main(){ vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }"
+      ].join("\n");
+
+      var FRAG = [
+        "precision highp float;",
+        "varying vec2 vUv;",
+        "uniform vec2  uRes;",
+        "uniform vec3  uCamPos;",
+        "uniform vec3  uCamRight;",
+        "uniform vec3  uCamUp;",
+        "uniform vec3  uCamFwd;",
+        "uniform vec3  uBaseColor;",
+        "uniform float uRoughness;",
+        "uniform float uMetalness;",
+        "uniform vec3  uLightDir;",
+        "uniform float uExposure;",
+        "uniform int   uMode;",
+        "uniform float uEnvOn;",
+        "",
+        "const float PI = 3.14159265359;",
+        "",
+        "// ---- GGX 法線分布関数 D ----",
+        "float DistributionGGX(float NoH, float roughness){",
+        "  float a  = roughness * roughness;",
+        "  float a2 = a * a;",
+        "  float d  = NoH * NoH * (a2 - 1.0) + 1.0;",
+        "  return a2 / (PI * d * d);",
+        "}",
+        "// ---- 幾何減衰項 G (Smith / Schlick-GGX) ----",
+        "float GeometrySchlickGGX(float NoX, float k){",
+        "  return NoX / (NoX * (1.0 - k) + k);",
+        "}",
+        "float GeometrySmith(float NoL, float NoV, float roughness){",
+        "  float r = roughness + 1.0;",
+        "  float k = (r * r) / 8.0;",
+        "  return GeometrySchlickGGX(NoL, k) * GeometrySchlickGGX(NoV, k);",
+        "}",
+        "// ---- フレネル項 F (Schlick) ----",
+        "vec3 FresnelSchlick(float cosTheta, vec3 F0){",
+        "  return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);",
+        "}",
+        "vec3 FresnelSchlickRoughness(float cosTheta, vec3 F0, float roughness){",
+        "  return F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);",
+        "}",
+        "// split-sum 用 BRDF 積分の解析近似 (Karis 2013)",
+        "vec2 EnvBRDFApprox(float NoV, float roughness){",
+        "  vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);",
+        "  vec4 c1 = vec4( 1.0,  0.0425,  1.040, -0.040);",
+        "  vec4 r  = roughness * c0 + c1;",
+        "  float a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;",
+        "  return vec2(-1.04, 1.04) * a004 + r.zw;",
+        "}",
+        "",
+        "// 手続き型の環境 (スタジオ風: 暗い部屋 + 2枚のソフトボックス)",
+        "vec3 EnvColor(vec3 d){",
+        "  float t = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);",
+        "  vec3 col = mix(vec3(0.015, 0.013, 0.011), vec3(0.10, 0.11, 0.12), pow(t, 1.4));",
+        "  float b1 = pow(max(dot(d, normalize(vec3( 0.55, 0.45, 0.70))), 0.0), 90.0);",
+        "  float b2 = pow(max(dot(d, normalize(vec3(-0.65, 0.20, 0.55))), 0.0), 40.0);",
+        "  float b3 = pow(max(dot(d, normalize(vec3( 0.05, 0.95,-0.30))), 0.0), 24.0);",
+        "  col += vec3(1.00, 0.96, 0.90) * b1 * 14.0;",
+        "  col += vec3(0.85, 0.90, 1.00) * b2 * 5.0;",
+        "  col += vec3(1.00, 0.90, 0.75) * b3 * 3.0;",
+        "  return col;",
+        "}",
+        "// 粗さによる環境のぼけ近似: 鋭い反射と拡散的な平均を混ぜる",
+        "vec3 EnvSample(vec3 d, float roughness){",
+        "  vec3 sharp = EnvColor(d);",
+        "  vec3 up    = EnvColor(vec3(0.0, 1.0, 0.0));",
+        "  vec3 down  = EnvColor(vec3(0.0,-1.0, 0.0));",
+        "  vec3 flat_ = mix(down, up, clamp(d.y * 0.5 + 0.5, 0.0, 1.0)) * 0.9 + vec3(0.03);",
+        "  float m = pow(roughness, 0.65);",
+        "  return mix(sharp, flat_, m * 0.85);",
+        "}",
+        "",
+        "float RaySphere(vec3 ro, vec3 rd, vec3 c, float r){",
+        "  vec3 oc = ro - c;",
+        "  float b = dot(oc, rd);",
+        "  float h = b * b - (dot(oc, oc) - r * r);",
+        "  if (h < 0.0) return -1.0;",
+        "  h = sqrt(h);",
+        "  float t = -b - h;",
+        "  return t > 0.0 ? t : -b + h;",
+        "}",
+        "",
+        "vec3 ShadeSphere(vec3 P, vec3 N, vec3 V){",
+        "  vec3  L = normalize(uLightDir);",
+        "  vec3  H = normalize(L + V);",
+        "  float NoL = clamp(dot(N, L), 0.0, 1.0);",
+        "  float NoV = clamp(dot(N, V), 1e-4, 1.0);",
+        "  float NoH = clamp(dot(N, H), 0.0, 1.0);",
+        "  float VoH = clamp(dot(V, H), 0.0, 1.0);",
+        "",
+        "  vec3 F0 = mix(vec3(0.04), uBaseColor, uMetalness);",
+        "  float D = DistributionGGX(NoH, uRoughness);",
+        "  float G = GeometrySmith(NoL, NoV, uRoughness);",
+        "  vec3  F = FresnelSchlick(VoH, F0);",
+        "",
+        "  vec3 specular = D * G * F / max(4.0 * NoL * NoV, 1e-4);",
+        "  vec3 diffuse  = uBaseColor / PI * (vec3(1.0) - F) * (1.0 - uMetalness);",
+        "  vec3 lightCol = vec3(1.0, 0.97, 0.92) * 3.2;",
+        "  vec3 direct = (diffuse + specular) * lightCol * NoL;",
+        "",
+        "  // 環境反射 (split-sum 近似)",
+        "  vec3 envSpec = vec3(0.0);",
+        "  vec3 envDiff = vec3(0.0);",
+        "  if (uEnvOn > 0.5) {",
+        "    vec3 R = reflect(-V, N);",
+        "    vec3 Fenv = FresnelSchlickRoughness(NoV, F0, uRoughness);",
+        "    vec2 ab = EnvBRDFApprox(NoV, uRoughness);",
+        "    envSpec = EnvSample(R, uRoughness) * (Fenv * ab.x + ab.y);",
+        "    vec3 irr = EnvSample(N, 1.0) * 0.55;",
+        "    envDiff = irr * uBaseColor * (vec3(1.0) - Fenv) * (1.0 - uMetalness);",
+        "  }",
+        "",
+        "  if (uMode == 1) return vec3(D * NoL * 0.25);",
+        "  if (uMode == 2) return vec3(G * NoL);",
+        "  if (uMode == 3) return F * NoL;",
+        "  if (uMode == 4) return diffuse * lightCol * NoL + envDiff;",
+        "  if (uMode == 5) return specular * lightCol * NoL + envSpec;",
+        "  return direct + envSpec + envDiff;",
+        "}",
+        "",
+        "vec3 ACES(vec3 x){",
+        "  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);",
+        "}",
+        "",
+        "void main(){",
+        "  vec2 ndc = (vUv * 2.0 - 1.0);",
+        "  ndc.x *= uRes.x / uRes.y;",
+        "  vec3 ro = uCamPos;",
+        "  vec3 rd = normalize(uCamFwd * 1.6 + uCamRight * ndc.x + uCamUp * ndc.y);",
+        "",
+        "  // 背景: 暗いスタジオのグラデーション",
+        "  float bg = clamp(vUv.y, 0.0, 1.0);",
+        "  vec3 col = mix(vec3(0.012, 0.011, 0.010), vec3(0.055, 0.052, 0.048), pow(bg, 1.5));",
+        "  float vig = 1.0 - 0.35 * dot(vUv - 0.5, vUv - 0.5);",
+        "  col *= vig;",
+        "",
+        "  float tS = RaySphere(ro, rd, vec3(0.0), 1.0);",
+        "  float floorY = -1.25;",
+        "  float tF = -1.0;",
+        "  if (rd.y < -1e-5) tF = (floorY - ro.y) / rd.y;",
+        "",
+        "  if (tF > 0.0 && (tS < 0.0 || tF < tS)) {",
+        "    vec3 P = ro + rd * tF;",
+        "    if (abs(P.x) < 14.0 && abs(P.z) < 14.0) {",
+        "      vec3 N = vec3(0.0, 1.0, 0.0);",
+        "      vec3 L = normalize(uLightDir);",
+        "      float shadow = 1.0;",
+        "      if (RaySphere(P + N * 0.002, L, vec3(0.0), 1.0) > 0.0) shadow = 0.12;",
+        "      float d = length(P.xz);",
+        "      float fade = exp(-d * 0.16);",
+        "      vec3 fc = vec3(0.10, 0.095, 0.09) * (0.35 + 0.65 * clamp(dot(N, L), 0.0, 1.0)) * shadow;",
+        "      fc += EnvColor(reflect(rd, N)) * 0.05;",
+        "      col = mix(col, fc, fade);",
+        "    }",
+        "  }",
+        "  if (tS > 0.0 && (tF < 0.0 || tS < tF)) {",
+        "    vec3 P = ro + rd * tS;",
+        "    vec3 N = normalize(P);",
+        "    vec3 V = normalize(ro - P);",
+        "    col = ShadeSphere(P, N, V);",
+        "    col *= uExposure;",
+        "    col = ACES(col);",
+        "    col = pow(col, vec3(1.0 / 2.2));",
+        "  } else {",
+        "    col = pow(col * uExposure, vec3(1.0 / 1.2));",
+        "  }",
+        "  gl_FragColor = vec4(col, 1.0);",
+        "}"
+      ].join("\n");
+
+      function compile(type, src) {
+        var s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          console.error(gl.getShaderInfoLog(s));
+        }
+        return s;
+      }
+      var prog = gl.createProgram();
+      gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+      gl.linkProgram(prog);
+      gl.useProgram(prog);
+
+      var buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      var loc = gl.getAttribLocation(prog, "aPos");
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      var U = {};
+      ["uRes","uCamPos","uCamRight","uCamUp","uCamFwd","uBaseColor","uRoughness",
+       "uMetalness","uLightDir","uExposure","uMode","uEnvOn"].forEach(function (n) {
+        U[n] = gl.getUniformLocation(prog, n);
+      });
+
+      // ---------- camera control ----------
+      var dragging = false, lastX = 0, lastY = 0;
+      canvas.addEventListener("pointerdown", function (e) {
+        dragging = true; lastX = e.clientX; lastY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener("pointermove", function (e) {
+        if (!dragging) return;
+        var dx = e.clientX - lastX, dy = e.clientY - lastY;
+        lastX = e.clientX; lastY = e.clientY;
+        state.yaw -= dx * 0.008;
+        state.pitch = Math.max(-1.2, Math.min(1.35, state.pitch + dy * 0.008));
+        state.spin = false;
+        $("spinBtn").setAttribute("aria-pressed", "false");
+      });
+      canvas.addEventListener("pointerup", function () { dragging = false; });
+      canvas.addEventListener("pointercancel", function () { dragging = false; });
+      canvas.addEventListener("wheel", function (e) {
+        e.preventDefault();
+        state.dist = Math.max(2.1, Math.min(7.0, state.dist + e.deltaY * 0.003));
+      }, { passive: false });
+
+      function resize() {
+        var r = canvas.getBoundingClientRect();
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var w = Math.max(2, Math.round(r.width * dpr));
+        var h = Math.max(2, Math.round(r.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w; canvas.height = h;
+        }
+        gl.viewport(0, 0, canvas.width, canvas.height);
+      }
+
+      // ---------- render loop ----------
+      var frames = 0, lastFpsT = performance.now();
+      function frame(now) {
+        requestAnimationFrame(frame);
+        if (state.spin) state.yaw += 0.0035;
+        resize();
+
+        var cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+        var cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+        var camPos = [state.dist * cp * sy, state.dist * sp + 0.15, state.dist * cp * cy];
+        var fwd = [-camPos[0], -camPos[1], -camPos[2]];
+        var fl = Math.hypot(fwd[0], fwd[1], fwd[2]);
+        fwd = [fwd[0] / fl, fwd[1] / fl, fwd[2] / fl];
+        var right = [fwd[2], 0, -fwd[0]];
+        var rl = Math.hypot(right[0], right[1], right[2]) || 1;
+        right = [right[0] / rl, right[1] / rl, right[2] / rl];
+        var up = [
+          right[1] * fwd[2] - right[2] * fwd[1],
+          right[2] * fwd[0] - right[0] * fwd[2],
+          right[0] * fwd[1] - right[1] * fwd[0]
+        ];
+
+        var az = state.lightAz * Math.PI / 180, el = state.lightEl * Math.PI / 180;
+        var lightDir = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
+
+        gl.uniform2f(U.uRes, canvas.width, canvas.height);
+        gl.uniform3fv(U.uCamPos, camPos);
+        gl.uniform3fv(U.uCamRight, right);
+        gl.uniform3fv(U.uCamUp, up);
+        gl.uniform3fv(U.uCamFwd, fwd);
+        gl.uniform3fv(U.uBaseColor, state.baseColor);
+        gl.uniform1f(U.uRoughness, state.roughness);
+        gl.uniform1f(U.uMetalness, state.metalness);
+        gl.uniform3fv(U.uLightDir, lightDir);
+        gl.uniform1f(U.uExposure, state.exposure);
+        gl.uniform1i(U.uMode, state.mode);
+        gl.uniform1f(U.uEnvOn, state.env ? 1 : 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        frames++;
+        if (now - lastFpsT >= 600) {
+          $("hud-fps").textContent = Math.round(frames * 1000 / (now - lastFpsT)) + " FPS";
+          frames = 0; lastFpsT = now;
+        }
+      }
+
+      setBaseColor(state.baseColorHex);
+      drawNDF();
+      requestAnimationFrame(frame);
+    })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,700 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>ストリーミングとLODのデモ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#eef2ec; --panel:#ffffff; --ink:#17251c; --sub:#5a6b5f; --line:#d5ded2;
+    --accent:#1d7a4f; --accent-ink:#ffffff; --chip:#e6efe4; --warn:#b06a00;
+    --shadow:0 10px 30px rgba(23,50,35,.10);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0d1511; --panel:#16211a; --ink:#e6f0e7; --sub:#9db3a3; --line:#2a3a2f;
+      --accent:#35b877; --accent-ink:#07130c; --chip:#1e2e23; --warn:#e0a44a;
+      --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Noto Sans JP",system-ui,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1440px;margin:0 auto;padding:20px 22px 40px}
+  header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 18px;margin-bottom:14px}
+  h1{font-size:clamp(22px,3vw,32px);font-weight:900;margin:0;letter-spacing:.01em}
+  header p{margin:0;color:var(--sub);font-size:14px;line-height:1.6}
+  kbd{font-family:"JetBrains Mono",monospace;font-size:11px;background:var(--chip);border:1px solid var(--line);
+      border-bottom-width:2px;border-radius:5px;padding:1px 6px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+  .stage{background:#0e1a13;border-radius:16px;overflow:hidden;box-shadow:var(--shadow);border:1px solid var(--line)}
+  canvas{display:block;width:100%;aspect-ratio:16/10;touch-action:none;cursor:crosshair}
+  .stage-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:var(--panel)}
+  button{
+    font:inherit;font-size:13.5px;font-weight:700;min-height:38px;padding:8px 14px;border-radius:10px;
+    border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer;
+  }
+  button:hover{filter:brightness(1.05)}
+  button.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+  button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+  .hint{font-size:12.5px;color:var(--sub);margin-left:auto}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:16px}
+  .panel h2{font-size:13px;font-weight:900;letter-spacing:.08em;margin:0 0 10px;color:var(--sub)}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px}
+  .stat{background:var(--chip);border-radius:12px;padding:9px 11px}
+  .stat .k{font-size:11px;color:var(--sub);font-weight:700}
+  .stat .v{font-family:"JetBrains Mono",monospace;font-size:19px;font-weight:700;line-height:1.25}
+  .stat .v small{font-size:11px;color:var(--sub);font-weight:500}
+  .stat.wide{grid-column:1/-1}
+  .ctl{margin-bottom:14px}
+  .ctl label{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:4px}
+  .ctl label output{font-family:"JetBrains Mono",monospace;font-weight:700;color:var(--accent)}
+  input[type=range]{width:100%;min-height:36px;accent-color:var(--accent);margin:0}
+  .toggles{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:4px 0 14px}
+  .toggles label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;min-height:36px;cursor:pointer}
+  .toggles input{width:19px;height:19px;accent-color:var(--accent);flex:none;margin:0}
+  .note{font-size:12px;line-height:1.65;color:var(--sub);border-top:1px dashed var(--line);padding-top:10px;margin:0}
+  .note b{color:var(--warn)}
+  .below{display:grid;grid-template-columns:300px 1fr;gap:16px;margin-top:16px;align-items:start}
+  .legend{list-style:none;margin:0;padding:0;display:grid;gap:9px;font-size:13px}
+  .legend li{display:flex;align-items:center;gap:10px}
+  .sw{width:26px;height:18px;border-radius:5px;flex:none;border:1px solid rgba(0,0,0,.25)}
+  .explain{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .explain article{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow)}
+  .explain .num{font-family:"JetBrains Mono",monospace;font-weight:700;color:var(--accent);font-size:13px}
+  .explain h3{margin:4px 0 8px;font-size:16px;font-weight:900}
+  .explain p{margin:0;font-size:13.5px;line-height:1.8;color:var(--sub)}
+  .explain p b{color:var(--ink)}
+  @media (max-width:980px){
+    .layout{grid-template-columns:1fr}
+    .below{grid-template-columns:1fr}
+    .explain{grid-template-columns:1fr}
+    canvas{aspect-ratio:4/3}
+    .hint{margin-left:0;width:100%}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ストリーミングとLODのデモ</h1>
+    <p>オープンワールドは世界全体を計算しません。プレイヤーを動かして、チャンクの読み込みと詳細度の切り替えを見てください。
+    操作: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 矢印キー、またはマップをクリック・ドラッグ。</p>
+  </header>
+
+  <div class="layout">
+    <div>
+      <div class="stage">
+        <canvas id="cv" aria-label="見下ろし型ワールド。プレイヤー周辺のチャンクだけが読み込まれ、距離で詳細度が変わります"></canvas>
+        <div class="stage-bar">
+          <button id="btnAuto" aria-pressed="false">▶ 自動移動</button>
+          <button id="btnWarp" class="primary">遠くへワープ</button>
+          <button id="btnPause" aria-pressed="false">一時停止</button>
+          <button id="btnReset">リセット</button>
+          <span class="hint">ワープすると周辺チャンクが一斉に読み込まれます</span>
+        </div>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <h2>リアルタイム統計</h2>
+      <div class="stats">
+        <div class="stat"><div class="k">読み込み済みチャンク</div><div class="v" id="stLoaded">–</div></div>
+        <div class="stat"><div class="k">読み込み中</div><div class="v" id="stLoading">–</div></div>
+        <div class="stat"><div class="k">保持中（ヒステリシス）</div><div class="v" id="stRetained">–</div></div>
+        <div class="stat"><div class="k">描画オブジェクト</div><div class="v" id="stDrawn">–</div></div>
+        <div class="stat"><div class="k">推定ポリゴン数</div><div class="v" id="stPoly">–</div></div>
+        <div class="stat"><div class="k">シミュレーション中NPC</div><div class="v" id="stNpc">–</div></div>
+        <div class="stat"><div class="k">累計読み込み回数</div><div class="v" id="stTotalLoad">–</div></div>
+        <div class="stat"><div class="k">累計破棄回数</div><div class="v" id="stTotalUnload">–</div></div>
+        <div class="stat wide"><div class="k">プレイヤー座標 / 現在チャンク</div><div class="v" id="stPos" style="font-size:15px">–</div></div>
+      </div>
+
+      <h2>操作パネル</h2>
+      <div class="ctl">
+        <label for="rngLoad">読み込み半径 <output id="outLoad"></output></label>
+        <input type="range" id="rngLoad" min="320" max="980" step="20" value="640">
+      </div>
+      <div class="ctl">
+        <label for="rngNear">詳細LODの距離 <output id="outNear"></output></label>
+        <input type="range" id="rngNear" min="140" max="520" step="20" value="320">
+      </div>
+      <div class="ctl">
+        <label for="rngFar">中距離LODの距離 <output id="outFar"></output></label>
+        <input type="range" id="rngFar" min="300" max="980" step="20" value="540">
+      </div>
+      <div class="ctl">
+        <label for="rngSpeed">移動速度 <output id="outSpeed"></output></label>
+        <input type="range" id="rngSpeed" min="80" max="720" step="20" value="280">
+      </div>
+      <div class="toggles">
+        <label><input type="checkbox" id="chkHyst" checked>ヒステリシス</label>
+        <label><input type="checkbox" id="chkPrefetch" checked>移動方向へ先読み</label>
+        <label><input type="checkbox" id="chkGrid" checked>チャンク境界</label>
+        <label><input type="checkbox" id="chkCircles" checked>LOD・半径の円</label>
+      </div>
+      <p class="note"><b>試してみてください:</b> ヒステリシスをOFFにしてチャンク境界を行ったり来たりすると、
+      読み込みと破棄が繰り返され「累計読み込み回数」が増え続けます。ONでは少し外に出ても保持されるため増えません。</p>
+    </aside>
+  </div>
+
+  <div class="below">
+    <section class="panel">
+      <h2>凡例</h2>
+      <ul class="legend">
+        <li><span class="sw" style="background:#2e5d3a"></span>読み込み済みチャンク</li>
+        <li><span class="sw" style="background:#1d4e6e"></span>読み込み中（進捗バー付き）</li>
+        <li><span class="sw" style="background:#6e5a1d"></span>保持中（ヒステリシスで残置）</li>
+        <li><span class="sw" style="background:#101b13"></span>未読み込み（メモリに無い）</li>
+        <li><span class="sw" style="background:transparent;border:2px dashed #35c4d8"></span>先読み対象チャンク</li>
+        <li><span class="sw" style="background:#7ee2a0;border-radius:50%;width:18px"></span>詳細LOD（影・部品あり、NPCは滑らか）</li>
+        <li><span class="sw" style="background:#4d9e68;border-radius:50%;width:13px;height:13px;margin:0 2.5px"></span>中距離LOD（簡略形、NPCは低頻度更新）</li>
+        <li><span class="sw" style="background:#9fb8a6;border-radius:50%;width:7px;height:7px;margin:0 5.5px"></span>遠距離LOD（点＝インポスター相当、NPC静止）</li>
+      </ul>
+    </section>
+
+    <section class="explain">
+      <article>
+        <div class="num">01</div>
+        <h3>チャンク分割とストリーミング</h3>
+        <p>世界を格子状の<b>チャンク</b>（区画）に分け、プレイヤー周辺だけをメモリに読み込み、離れたら破棄します。
+        読み込みは非同期（裏側で少しずつ）なので、移動方向を予測して<b>先読み</b>します。境界での読み直しを防ぐ
+        余白が<b>ヒステリシス</b>です。配置はシード＋チャンク座標の疑似乱数で決まるため、戻れば同じ景色になります。</p>
+      </article>
+      <article>
+        <div class="num">02</div>
+        <h3>LOD（Level of Detail）</h3>
+        <p>遠いものほど粗いモデルに差し替える手法です。近くは影や部品まで描き、中距離は簡略形、
+        遠距離は1枚絵や点で済ませる<b>インポスター</b>にします。見た目はほぼ変わらないのに、
+        右の「推定ポリゴン数」が大きく下がるのが分かります。LOD距離スライダーで試せます。</p>
+      </article>
+      <article>
+        <div class="num">03</div>
+        <h3>シミュレーションLOD</h3>
+        <p>描画だけでなく計算も距離で粗くします。近くのNPCは毎フレーム滑らかに動き、中距離では
+        0.5秒ごとに位置を更新し、遠距離では静止した点になります。実際のゲームでは遠くの住人は
+        「時刻から位置を計算するだけ」で、近づいたときに初めて実体化させることが多いです。</p>
+      </article>
+    </section>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var CHUNK = 256;                 // チャンク1辺（ワールド単位）
+var VIEW_W = 1500;               // 画面横に見えるワールド幅
+var HYST_MARGIN = 190;           // ヒステリシスの余白
+var PREFETCH_DIST = 300;         // 先読みの先行距離
+var MAX_CONCURRENT = 5;          // 同時読み込み数
+
+var cv = document.getElementById('cv');
+var ctx = cv.getContext('2d');
+
+var player = {x:0, y:0, vx:0, vy:0, angle:-Math.PI/2};
+var target = null;               // クリック移動の目的地
+var keys = {};
+var chunks = new Map();          // "cx,cy" -> chunk
+var totalLoads = 0, totalUnloads = 0;
+var paused = false, autoMove = false, autoT = 0;
+var simTime = 0, warpCount = 0;
+var drawnCount = 0, polyCount = 0, simNpcCount = 0;
+
+var cfg = { loadR:640, nearR:320, farR:540, speed:280,
+            hyst:true, prefetch:true, grid:true, circles:true };
+
+/* ---------- 決定的疑似乱数（シード＋チャンク座標） ---------- */
+function hash2(x, y){
+  var h = (x * 374761393 + y * 668265263) | 0;
+  h = (h ^ (h >> 13)) | 0; h = Math.imul(h, 1274126177);
+  return (h ^ (h >> 16)) >>> 0;
+}
+function mulberry32(seed){
+  var a = seed >>> 0;
+  return function(){
+    a = (a + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeObjects(cx, cy){
+  var rnd = mulberry32(hash2(cx, cy) ^ 0x9e3779b9);
+  var objs = [], n = 15 + Math.floor(rnd() * 8);
+  for (var i = 0; i < n; i++){
+    var r = rnd();
+    var type = r < 0.52 ? 'tree' : r < 0.64 ? 'house' : r < 0.86 ? 'rock' : 'npc';
+    objs.push({
+      type: type,
+      x: cx * CHUNK + 26 + rnd() * (CHUNK - 52),
+      y: cy * CHUNK + 26 + rnd() * (CHUNK - 52),
+      s: 0.75 + rnd() * 0.7,
+      rot: rnd() * Math.PI * 2,
+      phase: rnd() * Math.PI * 2,
+      wander: 26 + rnd() * 46
+    });
+  }
+  return objs;
+}
+var POLY = { tree:[1200,180,2], house:[4500,600,2], rock:[800,120,2], npc:[3000,400,2] };
+
+/* ---------- チャンク管理 ---------- */
+function chunkKey(cx, cy){ return cx + ',' + cy; }
+function desiredChunks(){
+  // 戻り値: Map key -> {cx,cy,prefetch:boolean}
+  var want = new Map();
+  function addAround(px, py, isPrefetch){
+    var c0x = Math.floor((px - cfg.loadR) / CHUNK), c1x = Math.floor((px + cfg.loadR) / CHUNK);
+    var c0y = Math.floor((py - cfg.loadR) / CHUNK), c1y = Math.floor((py + cfg.loadR) / CHUNK);
+    for (var cx = c0x; cx <= c1x; cx++) for (var cy = c0y; cy <= c1y; cy++){
+      var ccx = (cx + 0.5) * CHUNK, ccy = (cy + 0.5) * CHUNK;
+      if (Math.hypot(ccx - px, ccy - py) <= cfg.loadR){
+        var k = chunkKey(cx, cy), ex = want.get(k);
+        if (!ex) want.set(k, {cx:cx, cy:cy, prefetch:isPrefetch});
+        else if (!isPrefetch) ex.prefetch = false;
+      }
+    }
+  }
+  addAround(player.x, player.y, false);
+  var sp = Math.hypot(player.vx, player.vy);
+  if (cfg.prefetch && sp > 30){
+    addAround(player.x + player.vx / sp * PREFETCH_DIST,
+              player.y + player.vy / sp * PREFETCH_DIST, true);
+  }
+  return want;
+}
+
+function updateChunks(dt){
+  var want = desiredChunks();
+
+  // 必要なのに無いチャンク → 読み込み開始
+  want.forEach(function(w, k){
+    var c = chunks.get(k);
+    if (!c){
+      var rnd = mulberry32(hash2(w.cx, w.cy));
+      chunks.set(k, {
+        cx:w.cx, cy:w.cy, state:'loading', progress:0,
+        loadTime: 0.55 + rnd() * 0.8,
+        objects: makeObjects(w.cx, w.cy),
+        tint: rnd(), prefetch: w.prefetch
+      });
+      totalLoads++;
+    } else {
+      c.prefetch = w.prefetch;
+      if (c.state === 'retained') c.state = 'loaded';
+    }
+  });
+
+  // 不要になったチャンク → 保持 or 破棄
+  chunks.forEach(function(c, k){
+    if (want.has(k)) return;
+    var ccx = (c.cx + 0.5) * CHUNK, ccy = (c.cy + 0.5) * CHUNK;
+    var d = Math.hypot(ccx - player.x, ccy - player.y);
+    if (c.state !== 'loading' && cfg.hyst && d <= cfg.loadR + HYST_MARGIN){
+      c.state = 'retained'; c.prefetch = false;
+    } else {
+      chunks.delete(k);
+      if (c.state !== 'loading') totalUnloads++;
+    }
+  });
+
+  // 読み込み進行（同時実行数を制限し、近い順に処理）
+  var loading = [];
+  chunks.forEach(function(c){ if (c.state === 'loading') loading.push(c); });
+  loading.sort(function(a, b){
+    var da = Math.hypot((a.cx+.5)*CHUNK-player.x, (a.cy+.5)*CHUNK-player.y);
+    var db = Math.hypot((b.cx+.5)*CHUNK-player.x, (b.cy+.5)*CHUNK-player.y);
+    return da - db;
+  });
+  for (var i = 0; i < Math.min(MAX_CONCURRENT, loading.length); i++){
+    var c = loading[i];
+    c.progress += dt / c.loadTime;
+    if (c.progress >= 1){ c.progress = 1; c.state = 'loaded'; }
+  }
+}
+
+function preloadInitial(){
+  chunks.clear(); totalLoads = 0; totalUnloads = 0;
+  var want = desiredChunks();
+  want.forEach(function(w, k){
+    var rnd = mulberry32(hash2(w.cx, w.cy));
+    chunks.set(k, { cx:w.cx, cy:w.cy, state:'loaded', progress:1, loadTime:1,
+                    objects: makeObjects(w.cx, w.cy), tint: rnd(), prefetch:false });
+    totalLoads++;
+  });
+}
+
+/* ---------- 入力 ---------- */
+window.addEventListener('keydown', function(e){
+  var k = e.key.toLowerCase();
+  if (['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d',' '].indexOf(k) >= 0){
+    e.preventDefault(); keys[k] = true; target = null;
+  }
+});
+window.addEventListener('keyup', function(e){ keys[e.key.toLowerCase()] = false; });
+
+var pointerDown = false;
+function pointerWorld(e){
+  var r = cv.getBoundingClientRect();
+  var scale = VIEW_W / r.width;
+  return {
+    x: player.x + ((e.clientX - r.left) - r.width / 2) * scale,
+    y: player.y + ((e.clientY - r.top) - r.height / 2) * scale
+  };
+}
+cv.addEventListener('pointerdown', function(e){
+  pointerDown = true; cv.setPointerCapture(e.pointerId);
+  target = pointerWorld(e); autoMove = false; syncAutoBtn();
+});
+cv.addEventListener('pointermove', function(e){ if (pointerDown) target = pointerWorld(e); });
+cv.addEventListener('pointerup', function(){ pointerDown = false; });
+cv.addEventListener('pointercancel', function(){ pointerDown = false; });
+
+/* ---------- コントロール ---------- */
+function $(id){ return document.getElementById(id); }
+function bindRange(id, outId, key, fmt){
+  var el = $(id), out = $(outId);
+  function sync(){ cfg[key] = +el.value; out.textContent = fmt(+el.value); }
+  el.addEventListener('input', sync); sync();
+}
+bindRange('rngLoad','outLoad','loadR', function(v){ return v + ' m'; });
+bindRange('rngNear','outNear','nearR', function(v){ return v + ' m'; });
+bindRange('rngFar','outFar','farR',   function(v){ return v + ' m'; });
+bindRange('rngSpeed','outSpeed','speed', function(v){ return v + ' m/s'; });
+$('chkHyst').addEventListener('change', function(e){ cfg.hyst = e.target.checked; });
+$('chkPrefetch').addEventListener('change', function(e){ cfg.prefetch = e.target.checked; });
+$('chkGrid').addEventListener('change', function(e){ cfg.grid = e.target.checked; });
+$('chkCircles').addEventListener('change', function(e){ cfg.circles = e.target.checked; });
+
+var btnAuto = $('btnAuto'), btnPause = $('btnPause');
+function syncAutoBtn(){
+  btnAuto.setAttribute('aria-pressed', String(autoMove));
+  btnAuto.textContent = autoMove ? '⏸ 自動移動中' : '▶ 自動移動';
+}
+btnAuto.addEventListener('click', function(){ autoMove = !autoMove; target = null; syncAutoBtn(); });
+btnPause.addEventListener('click', function(){
+  paused = !paused;
+  btnPause.setAttribute('aria-pressed', String(paused));
+  btnPause.textContent = paused ? '再開' : '一時停止';
+});
+$('btnWarp').addEventListener('click', function(){
+  warpCount++;
+  player.x += (warpCount % 2 ? 1 : -1) * (2400 + warpCount * 137);
+  player.y += (warpCount % 3 - 1) * 1700;
+  player.vx = player.vy = 0; target = null;
+});
+$('btnReset').addEventListener('click', function(){
+  player.x = 0; player.y = 0; player.vx = player.vy = 0;
+  target = null; autoMove = false; syncAutoBtn();
+  preloadInitial();
+});
+
+/* ---------- 移動 ---------- */
+function updatePlayer(dt){
+  var mx = 0, my = 0;
+  if (keys['a'] || keys['arrowleft']) mx -= 1;
+  if (keys['d'] || keys['arrowright']) mx += 1;
+  if (keys['w'] || keys['arrowup']) my -= 1;
+  if (keys['s'] || keys['arrowdown']) my += 1;
+
+  if (mx || my){
+    var len = Math.hypot(mx, my); mx /= len; my /= len;
+  } else if (autoMove){
+    autoT += dt;
+    var a = Math.sin(autoT * 0.35) * 1.9 + autoT * 0.22;
+    mx = Math.cos(a); my = Math.sin(a);
+  } else if (target){
+    var dx = target.x - player.x, dy = target.y - player.y, d = Math.hypot(dx, dy);
+    if (d < 14){ target = null; }
+    else { mx = dx / d; my = dy / d; }
+  }
+  player.vx = mx * cfg.speed; player.vy = my * cfg.speed;
+  player.x += player.vx * dt; player.y += player.vy * dt;
+  if (mx || my) player.angle = Math.atan2(my, mx);
+}
+
+/* ---------- 描画 ---------- */
+function resize(){
+  var r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+}
+new ResizeObserver(resize).observe(cv); resize();
+
+function lodOf(d){ return d <= cfg.nearR ? 0 : d <= cfg.farR ? 1 : 2; }
+
+function drawObject(o, sx, sy, scale, lod){
+  var s = o.s * scale;
+  if (lod === 2){ // インポスター: 点／シルエット
+    ctx.fillStyle = o.type === 'house' ? 'rgba(200,180,150,.85)' :
+                    o.type === 'npc' ? 'rgba(240,220,160,.9)' : 'rgba(150,190,160,.8)';
+    ctx.beginPath();
+    if (o.type === 'house') ctx.rect(sx - 4, sy - 4, 8, 8);
+    else ctx.arc(sx, sy, o.type === 'npc' ? 3 : 4.5, 0, 7);
+    ctx.fill(); return;
+  }
+  if (o.type === 'tree'){
+    if (lod === 0){
+      ctx.fillStyle = 'rgba(0,0,0,.28)';
+      ctx.beginPath(); ctx.ellipse(sx + 7*s, sy + 9*s, 15*s, 6*s, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#6b4a2b'; ctx.fillRect(sx - 2.5*s, sy, 5*s, 11*s);
+      var greens = ['#2f7d46','#3c9957','#57b56e'];
+      for (var i = 0; i < 3; i++){
+        ctx.fillStyle = greens[i];
+        ctx.beginPath();
+        ctx.arc(sx + Math.cos(o.rot + i * 2.1) * 7 * s, sy - 6*s + Math.sin(o.rot + i * 2.1) * 5 * s,
+                (13 - i * 2.5) * s, 0, 7);
+        ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = '#3c8a54';
+      ctx.beginPath(); ctx.arc(sx, sy, 11*s, 0, 7); ctx.fill();
+    }
+  } else if (o.type === 'house'){
+    if (lod === 0){
+      ctx.fillStyle = 'rgba(0,0,0,.28)';
+      ctx.beginPath(); ctx.ellipse(sx + 8*s, sy + 16*s, 24*s, 7*s, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#e8dcc4'; ctx.fillRect(sx - 19*s, sy - 6*s, 38*s, 22*s);
+      ctx.fillStyle = '#b0503c';
+      ctx.beginPath();
+      ctx.moveTo(sx - 23*s, sy - 6*s); ctx.lineTo(sx, sy - 26*s); ctx.lineTo(sx + 23*s, sy - 6*s);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#5a3d28'; ctx.fillRect(sx - 4*s, sy + 3*s, 8*s, 13*s);
+      ctx.fillStyle = '#ffe9a8';
+      ctx.fillRect(sx - 15*s, sy + 1*s, 7*s, 7*s); ctx.fillRect(sx + 8*s, sy + 1*s, 7*s, 7*s);
+    } else {
+      ctx.fillStyle = '#c9b48f';
+      ctx.fillRect(sx - 14*s, sy - 10*s, 28*s, 20*s);
+      ctx.fillStyle = '#a04a38';
+      ctx.beginPath();
+      ctx.moveTo(sx - 16*s, sy - 10*s); ctx.lineTo(sx, sy - 22*s); ctx.lineTo(sx + 16*s, sy - 10*s);
+      ctx.closePath(); ctx.fill();
+    }
+  } else if (o.type === 'rock'){
+    if (lod === 0){
+      ctx.fillStyle = 'rgba(0,0,0,.25)';
+      ctx.beginPath(); ctx.ellipse(sx + 5*s, sy + 8*s, 14*s, 5*s, 0, 0, 7); ctx.fill();
+      var pts = [[-14,6],[-9,-8],[2,-14],[13,-4],[11,7]];
+      ctx.fillStyle = '#8d97a0'; ctx.beginPath();
+      pts.forEach(function(p, i){ i ? ctx.lineTo(sx + p[0]*s, sy + p[1]*s) : ctx.moveTo(sx + p[0]*s, sy + p[1]*s); });
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#aeb8bf'; ctx.beginPath();
+      ctx.moveTo(sx - 9*s, sy - 8*s); ctx.lineTo(sx + 2*s, sy - 14*s); ctx.lineTo(sx + 3*s, sy + 2*s);
+      ctx.lineTo(sx - 6*s, sy + 3*s); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.fillStyle = '#8d97a0';
+      ctx.beginPath(); ctx.arc(sx, sy, 9*s, 0, 7); ctx.fill();
+    }
+  } else { // npc
+    if (lod === 0){
+      ctx.fillStyle = 'rgba(0,0,0,.3)';
+      ctx.beginPath(); ctx.ellipse(sx + 3*s, sy + 9*s, 8*s, 3.5*s, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#3c6fb5';
+      ctx.beginPath(); ctx.arc(sx, sy + 2*s, 7.5*s, 0, 7); ctx.fill();
+      ctx.fillStyle = '#f2c99a';
+      ctx.beginPath(); ctx.arc(sx, sy - 6*s, 5*s, 0, 7); ctx.fill();
+    } else {
+      ctx.fillStyle = '#5b8cc4';
+      ctx.beginPath(); ctx.arc(sx, sy, 6*s, 0, 7); ctx.fill();
+    }
+  }
+}
+
+function render(){
+  var W = cv.width, H = cv.height;
+  var scale = W / VIEW_W;
+  var camX = player.x, camY = player.y;
+  function sx(wx){ return W / 2 + (wx - camX) * scale; }
+  function sy(wy){ return H / 2 + (wy - camY) * scale; }
+
+  ctx.fillStyle = '#0e1a13'; ctx.fillRect(0, 0, W, H);
+
+  var c0x = Math.floor((camX - VIEW_W / 2) / CHUNK), c1x = Math.floor((camX + VIEW_W / 2) / CHUNK);
+  var viewH = VIEW_W * H / W;
+  var c0y = Math.floor((camY - viewH / 2) / CHUNK), c1y = Math.floor((camY + viewH / 2) / CHUNK);
+
+  drawnCount = 0; polyCount = 0; simNpcCount = 0;
+
+  // チャンク面
+  for (var cx = c0x; cx <= c1x; cx++) for (var cy = c0y; cy <= c1y; cy++){
+    var x = sx(cx * CHUNK), y = sy(cy * CHUNK), sz = CHUNK * scale;
+    var c = chunks.get(chunkKey(cx, cy));
+    if (!c){
+      ctx.fillStyle = ((cx + cy) & 1) ? '#101d14' : '#0e1a13';
+      ctx.fillRect(x, y, sz, sz);
+    } else if (c.state === 'loading'){
+      ctx.fillStyle = '#16344a'; ctx.fillRect(x, y, sz, sz);
+      ctx.save(); ctx.beginPath(); ctx.rect(x, y, sz, sz); ctx.clip();
+      ctx.strokeStyle = 'rgba(90,180,230,.25)'; ctx.lineWidth = 6;
+      for (var i = -4; i < 10; i++){
+        ctx.beginPath();
+        ctx.moveTo(x + i * 36, y + sz); ctx.lineTo(x + i * 36 + sz * 0.5, y); ctx.stroke();
+      }
+      ctx.restore();
+      // 進捗バー
+      var bw = sz * 0.62, bx = x + (sz - bw) / 2, by = y + sz / 2 - 5;
+      ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(bx, by, bw, 10);
+      ctx.fillStyle = '#4db8e8'; ctx.fillRect(bx, by, bw * c.progress, 10);
+      ctx.fillStyle = '#cfeaf8';
+      ctx.font = '700 ' + Math.max(9, Math.min(13, sz * 0.11)) + 'px "JetBrains Mono",monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('LOADING ' + Math.round(c.progress * 100) + '%', x + sz / 2, by - 8);
+    } else {
+      var hue = 118 + c.tint * 26, li = 21 + c.tint * 7;
+      ctx.fillStyle = 'hsl(' + hue + ',32%,' + li + '%)';
+      ctx.fillRect(x, y, sz, sz);
+      if (c.state === 'retained'){
+        ctx.fillStyle = 'rgba(224,164,74,.20)'; ctx.fillRect(x, y, sz, sz);
+      }
+    }
+    if (cfg.grid){
+      ctx.strokeStyle = c && c.prefetch ? 'rgba(53,196,216,.95)' : 'rgba(220,240,225,.20)';
+      ctx.lineWidth = c && c.prefetch ? 2.5 : 1;
+      ctx.setLineDash(c && c.prefetch ? [7, 5] : []);
+      ctx.strokeRect(x + .5, y + .5, sz - 1, sz - 1);
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(230,245,235,.55)';
+      ctx.font = '500 11px "JetBrains Mono",monospace'; ctx.textAlign = 'left';
+      ctx.fillText(cx + ',' + cy, x + 6, y + 16);
+      if (c && c.state === 'retained'){
+        ctx.fillStyle = 'rgba(240,200,130,.9)'; ctx.textAlign = 'right';
+        ctx.fillText('保持中', x + sz - 6, y + 16);
+      }
+      if (c && c.prefetch && c.state !== 'loaded'){
+        ctx.fillStyle = 'rgba(140,225,240,.95)'; ctx.textAlign = 'right';
+        ctx.fillText('先読み', x + sz - 6, y + sz - 8);
+      }
+    }
+  }
+
+  // オブジェクト（読み込み済み／保持中のみ）
+  var drawList = [];
+  chunks.forEach(function(c){
+    if (c.state === 'loading') return;
+    c.objects.forEach(function(o){
+      var d = Math.hypot(o.x - player.x, o.y - player.y);
+      drawList.push({o:o, d:d});
+    });
+  });
+  drawList.sort(function(a, b){ return a.o.y - b.o.y; });
+  drawList.forEach(function(it){
+    var o = it.o, lod = lodOf(it.d);
+    var wx = o.x, wy = o.y;
+    if (o.type === 'npc'){
+      if (lod === 0){           // 毎フレーム滑らかに移動
+        wx += Math.cos(simTime * 0.7 + o.phase) * o.wander;
+        wy += Math.sin(simTime * 0.9 + o.phase * 1.7) * o.wander * 0.7;
+        simNpcCount++;
+      } else if (lod === 1){    // 0.5秒ごとに位置更新（カクつく）
+        var t = Math.floor(simTime * 2) / 2;
+        wx += Math.cos(t * 0.7 + o.phase) * o.wander;
+        wy += Math.sin(t * 0.9 + o.phase * 1.7) * o.wander * 0.7;
+        simNpcCount++;
+      }                          // 遠距離: 静止した点（計算しない）
+    }
+    var px = sx(wx), py = sy(wy);
+    if (px < -60 || px > W + 60 || py < -60 || py > H + 60) return;
+    drawObject(o, px, py, scale * 1.6, lod);
+    drawnCount++; polyCount += POLY[o.type][lod];
+  });
+
+  // LOD・読み込み半径の円
+  if (cfg.circles){
+    var pxp = sx(player.x), pyp = sy(player.y);
+    function circle(r, color, dash, label){
+      ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.setLineDash(dash);
+      ctx.beginPath(); ctx.arc(pxp, pyp, r * scale, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = '700 11.5px "Noto Sans JP",sans-serif'; ctx.textAlign = 'center';
+      var lx = pxp + r * scale * 0.7071, ly = Math.max(16, pyp - r * scale * 0.7071);
+      var tw = ctx.measureText(label).width;
+      ctx.fillStyle = 'rgba(8,18,12,.78)';
+      ctx.beginPath(); ctx.roundRect(lx - tw / 2 - 6, ly - 12, tw + 12, 18, 9); ctx.fill();
+      ctx.fillStyle = color;
+      ctx.fillText(label, lx, ly + 1);
+    }
+    circle(cfg.loadR, 'rgba(120,200,255,.75)', [3, 7], '読み込み半径 ' + cfg.loadR + 'm');
+    circle(cfg.farR, 'rgba(240,200,130,.8)', [9, 6], '中距離LOD ' + cfg.farR + 'm');
+    circle(cfg.nearR, 'rgba(126,226,160,.9)', [], '詳細LOD ' + cfg.nearR + 'm');
+  }
+
+  // 目的地マーカー
+  if (target){
+    var tx = sx(target.x), ty = sy(target.y);
+    ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(tx, ty, 10, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(tx, ty, 2.5, 0, 7); ctx.fillStyle = '#ffd76a'; ctx.fill();
+  }
+
+  // プレイヤー
+  var px2 = sx(player.x), py2 = sy(player.y);
+  ctx.fillStyle = 'rgba(0,0,0,.35)';
+  ctx.beginPath(); ctx.ellipse(px2 + 4, py2 + 12, 13, 5, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(px2, py2, 11, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#1d7a4f'; ctx.lineWidth = 3.5; ctx.stroke();
+  ctx.fillStyle = '#1d7a4f';
+  ctx.beginPath();
+  ctx.moveTo(px2 + Math.cos(player.angle) * 17, py2 + Math.sin(player.angle) * 17);
+  ctx.lineTo(px2 + Math.cos(player.angle + 2.5) * 9, py2 + Math.sin(player.angle + 2.5) * 9);
+  ctx.lineTo(px2 + Math.cos(player.angle - 2.5) * 9, py2 + Math.sin(player.angle - 2.5) * 9);
+  ctx.closePath(); ctx.fill();
+
+  if (paused){
+    ctx.fillStyle = 'rgba(5,12,8,.45)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff'; ctx.font = '900 26px "Noto Sans JP",sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('一時停止中', W / 2, H / 2);
+  }
+}
+
+/* ---------- 統計 ---------- */
+var statTimer = 0;
+function updateStats(){
+  var loaded = 0, loading = 0, retained = 0;
+  chunks.forEach(function(c){
+    if (c.state === 'loaded') loaded++;
+    else if (c.state === 'loading') loading++;
+    else retained++;
+  });
+  $('stLoaded').textContent = loaded;
+  $('stLoading').textContent = loading;
+  $('stRetained').textContent = retained;
+  $('stDrawn').textContent = drawnCount;
+  $('stPoly').innerHTML = polyCount.toLocaleString('ja-JP') + ' <small>tri</small>';
+  $('stNpc').textContent = simNpcCount;
+  $('stTotalLoad').textContent = totalLoads;
+  $('stTotalUnload').textContent = totalUnloads;
+  $('stPos').textContent =
+    '(' + Math.round(player.x) + ', ' + Math.round(player.y) + ') m / チャンク (' +
+    Math.floor(player.x / CHUNK) + ', ' + Math.floor(player.y / CHUNK) + ')';
+}
+
+/* ---------- メインループ ---------- */
+preloadInitial();
+var last = performance.now();
+function frame(now){
+  var dt = Math.min((now - last) / 1000, 0.05); last = now;
+  if (!paused){
+    simTime += dt;
+    updatePlayer(dt);
+    updateChunks(dt);
+  }
+  render();
+  statTimer += dt;
+  if (statTimer > 0.1){ statTimer = 0; updateStats(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+updateStats();
+})();
+</script>
+</body>
+</html>

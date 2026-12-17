@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>逐次インパルス法デモ — Sequential Impulse を触って理解する</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f7f7f4; --bg2:#ffffff; --ink:#1b2430; --ink2:#4b5866; --line:#dde1da;
+    --accent:#c2410c; --accent-ink:#9a3412; --teal:#0f766e; --teal-soft:#e6f4f1;
+    --amber:#b45309; --card:#ffffff; --code-bg:#141a22; --code-ink:#dbe7f3;
+    --canvas-bg:#eef2ee; --shadow:0 1px 2px rgba(20,30,20,.06),0 8px 24px rgba(20,30,20,.06);
+    --chip:#eef0ea;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0f141a; --bg2:#151c24; --ink:#e6edf3; --ink2:#9fb0c0; --line:#26313d;
+      --accent:#fb923c; --accent-ink:#fdba74; --teal:#2dd4bf; --teal-soft:#123330;
+      --amber:#fbbf24; --card:#151c24; --code-bg:#0b0f14; --code-ink:#dbe7f3;
+      --canvas-bg:#18222b; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+      --chip:#1d2833;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"IBM Plex Sans JP",system-ui,-apple-system,"Hiragino Kaku Gothic ProN",sans-serif;
+    line-height:1.85;font-size:16px;-webkit-text-size-adjust:100%}
+  .wrap{max-width:1020px;margin:0 auto;padding:0 20px 72px}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+  button,[role="button"],select,input[type="range"]{min-height:2.25rem}
+  button{font:inherit;cursor:pointer}
+
+  /* ---------- header ---------- */
+  header{padding:44px 0 8px}
+  .kicker{font-family:"IBM Plex Mono",monospace;font-size:12.5px;letter-spacing:.14em;color:var(--teal);font-weight:600}
+  h1{font-size:clamp(28px,5.4vw,44px);line-height:1.25;margin:10px 0 14px;font-weight:700;letter-spacing:.01em}
+  h1 .en{display:block;font-size:.42em;font-weight:600;color:var(--ink2);letter-spacing:.06em;margin-top:8px}
+  .lead{font-size:17px;color:var(--ink2);max-width:46em;margin:0}
+  .lead strong{color:var(--ink)}
+  .toc{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 6px}
+  .toc a{display:inline-flex;align-items:center;min-height:36px;padding:4px 14px;border:1px solid var(--line);
+    border-radius:999px;background:var(--bg2);color:var(--ink);text-decoration:none;font-size:13.5px;font-weight:500}
+  .toc a:hover{border-color:var(--teal);color:var(--teal)}
+
+  /* ---------- sections ---------- */
+  section{margin-top:52px}
+  h2{font-size:clamp(21px,3.4vw,27px);line-height:1.4;margin:0 0 6px;font-weight:700;
+    padding-bottom:10px;border-bottom:2px solid var(--ink)}
+  h2 .no{font-family:"IBM Plex Mono",monospace;color:var(--accent);font-size:.72em;margin-right:.5em}
+  h3{font-size:18px;margin:30px 0 6px;font-weight:700}
+  p{margin:10px 0}
+  .sub{color:var(--ink2);margin-top:2px}
+  ul,ol{margin:10px 0;padding-left:1.4em}
+  li{margin:5px 0}
+  a{color:var(--teal)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+
+  /* ---------- demo ---------- */
+  .demo-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .scene-btns{display:flex;flex-wrap:wrap;gap:8px}
+  .btn{border:1px solid var(--line);background:var(--bg2);color:var(--ink);border-radius:9px;
+    padding:6px 14px;font-size:14px;font-weight:600;min-height:38px}
+  .btn:hover{border-color:var(--teal)}
+  .btn.primary{background:var(--teal);border-color:var(--teal);color:#fff}
+  @media (prefers-color-scheme: dark){.btn.primary{color:#06231f}}
+  .btn.warn{border-color:var(--accent);color:var(--accent-ink)}
+  .canvas-box{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow)}
+  canvas.sim{display:block;width:100%;height:auto;background:var(--canvas-bg);touch-action:none;cursor:grab}
+  canvas.sim:active{cursor:grabbing}
+  .hint{font-size:13px;color:var(--ink2);margin:8px 2px 0}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:16px}
+  .ctl{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .ctl label{display:flex;justify-content:space-between;font-size:13.5px;font-weight:600;margin-bottom:6px}
+  .ctl label output{font-family:"IBM Plex Mono",monospace;color:var(--accent-ink);font-weight:600}
+  .ctl .desc{font-size:12.5px;color:var(--ink2);line-height:1.6;margin:6px 0 0}
+  input[type="range"]{width:100%;accent-color:var(--teal);min-height:32px}
+  .toggle-row{display:flex;gap:8px;flex-wrap:wrap}
+  .tgl{flex:1;border:1px solid var(--line);background:var(--bg2);color:var(--ink2);border-radius:9px;
+    padding:6px 8px;font-size:13.5px;font-weight:600;min-height:38px}
+  .tgl[aria-pressed="true"]{background:var(--teal-soft);border-color:var(--teal);color:var(--teal)}
+  .stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .stat{background:var(--chip);border-radius:9px;padding:7px 12px;font-size:13px}
+  .stat b{font-family:"IBM Plex Mono",monospace;font-weight:600}
+  .stat .lbl{color:var(--ink2);margin-right:6px}
+  .chart-wrap{margin-top:14px}
+  .chart-wrap .ttl{font-size:13.5px;font-weight:600;margin-bottom:6px}
+  canvas.chart{display:block;width:100%;height:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
+  .try{background:var(--teal-soft);border-radius:12px;padding:14px 18px;margin-top:16px;font-size:14.5px}
+  .try b{color:var(--teal)}
+  .try ol{margin:6px 0 2px}
+
+  /* ---------- math / code ---------- */
+  .formula{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--teal);
+    border-radius:10px;padding:16px 20px;margin:16px 0;overflow-x:auto}
+  .formula .f{font-family:"IBM Plex Mono",monospace;font-size:15.5px;white-space:nowrap;line-height:2}
+  @media (max-width:640px){.formula .f{white-space:normal;word-break:break-word;font-size:14px}}
+  .formula .cap{font-size:13px;color:var(--ink2);margin-top:6px;line-height:1.7}
+  var{font-style:italic;font-family:Georgia,"Times New Roman",serif}
+  code{font-family:"IBM Plex Mono",monospace;font-size:.88em;background:var(--chip);padding:1px 6px;border-radius:5px}
+  pre{background:var(--code-bg);color:var(--code-ink);border-radius:12px;padding:18px 20px;overflow-x:auto;
+    font-family:"IBM Plex Mono",monospace;font-size:13.5px;line-height:1.75;margin:16px 0}
+  pre .cm{color:#7d8ea3} pre .kw{color:#7dd3fc} pre .fn{color:#fbbf24}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+  @media (max-width:680px){.grid2{grid-template-columns:1fr}}
+  .mini{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .mini h4{margin:0 0 6px;font-size:15.5px}
+  .mini p{font-size:14px;color:var(--ink2);margin:4px 0}
+  table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14.5px;background:var(--card);
+    border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--chip);font-weight:700;font-size:13.5px}
+  tr:last-child td{border-bottom:none}
+  .fig{display:flex;justify-content:center;margin:18px 0}
+  .fig svg{max-width:100%;height:auto}
+  .note{font-size:13.5px;color:var(--ink2)}
+  .key{background:var(--chip);border-radius:5px;padding:0 6px;font-family:"IBM Plex Mono",monospace;font-size:.85em}
+
+  /* ---------- 1D demo ---------- */
+  .oned-wrap{padding:18px}
+  .oned-stage{display:flex;align-items:flex-end;justify-content:center;gap:0;margin:10px 0 4px;flex-wrap:nowrap}
+  .ball-cell{display:flex;flex-direction:column;align-items:center;width:31%}
+  .ball{width:74px;height:74px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    color:#fff;font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:14px;box-shadow:inset -8px -10px 18px rgba(0,0,0,.22)}
+  .vbar-box{height:86px;display:flex;align-items:flex-end;margin-top:10px}
+  .vbar{width:44px;border-radius:6px 6px 0 0;background:var(--teal);transition:height .35s ease;min-height:2px}
+  .vnum{font-family:"IBM Plex Mono",monospace;font-size:14px;margin-top:6px}
+  .vlab{font-size:12px;color:var(--ink2)}
+  .contact-lab{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin:8px 0 2px}
+  .contact-lab .cl{background:var(--chip);border-radius:8px;padding:5px 12px;font-size:13px;font-family:"IBM Plex Mono",monospace}
+  .oned-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+  .iter-badge{text-align:center;font-family:"IBM Plex Mono",monospace;font-size:14px;margin-top:10px}
+  .iter-badge b{color:var(--accent-ink);font-size:18px}
+
+  footer{margin-top:64px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--ink2)}
+  @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}.vbar{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="kicker">GAME PHYSICS / CONSTRAINT SOLVER</div>
+  <h1>逐次インパルス法を、触って理解する
+    <span class="en">Sequential Impulse — the solver inside Box2D and most game physics engines</span>
+  </h1>
+  <p class="lead">箱を積んでも崩れないのはなぜか。ゲーム物理エンジンは衝突を「力」ではなく<strong>インパルス（力積）</strong>で解き、接触を1つずつ、しかし<strong>何周も繰り返し</strong>処理することで全体の辻褄を合わせます。それが逐次インパルス法です。下のシミュレーションは、実際にこの手法そのもので計算しています。反復回数を1回に下げると、タワーがどうなるか試してみてください。</p>
+  <nav class="toc">
+    <a href="#demo">▶ ライブデモ</a>
+    <a href="#oned">1次元で1反復ずつ追う</a>
+    <a href="#idea">考え方</a>
+    <a href="#math">数式</a>
+    <a href="#tricks">安定化の工夫</a>
+    <a href="#compare">長所・短所と採用例</a>
+    <a href="#code">擬似コード</a>
+  </nav>
+</header>
+
+<!-- ================= DEMO ================= -->
+<section id="demo">
+  <h2><span class="no">DEMO 1</span>積み木シミュレーター</h2>
+  <p class="sub">剛体（箱と円）の衝突・摩擦・積み重ねを、逐次インパルス法だけで解いています。物体はドラッグで掴めます。ダブルクリック／ダブルタップで箱を追加します。</p>
+
+  <div class="demo-head" style="margin-top:18px">
+    <div class="scene-btns" role="group" aria-label="シーン">
+      <button class="btn" data-scene="tower">タワー</button>
+      <button class="btn" data-scene="pyramid">ピラミッド</button>
+      <button class="btn" data-scene="wall">壁とボール</button>
+      <button class="btn" data-scene="rain">箱の雨</button>
+    </div>
+    <div class="scene-btns">
+      <button class="btn" id="btn-add">＋ 箱を追加</button>
+      <button class="btn" id="btn-pause">一時停止</button>
+      <button class="btn" id="btn-step">1ステップ</button>
+    </div>
+  </div>
+
+  <div class="canvas-box">
+    <canvas class="sim" id="sim" width="980" height="520" aria-label="逐次インパルス法による剛体シミュレーション"></canvas>
+  </div>
+  <p class="hint">赤い点が接触点、赤い矢印が接触法線です。物体同士が押し合う場所で、ソルバが毎フレーム働いています。</p>
+
+  <div class="controls">
+    <div class="ctl">
+      <label for="rng-iter">反復回数（イテレーション）<output id="out-iter">10</output></label>
+      <input type="range" id="rng-iter" min="1" max="30" step="1" value="10">
+      <p class="desc">接触を何周解き直すか。少ないと下の箱に荷重が伝わりきらず、タワーが沈んだり滑ったりします。Box2Dの既定は速度反復8回前後です。</p>
+    </div>
+    <div class="ctl">
+      <label>ウォームスタート</label>
+      <div class="toggle-row">
+        <button class="tgl" id="tgl-warm" aria-pressed="true">ON — 前フレームの解から始める</button>
+      </div>
+      <p class="desc">前フレームで求めたインパルスを初期値として再利用します。OFFにすると毎フレーム0から解き直すため、積み重ねが不安定になりやすくなります。</p>
+    </div>
+    <div class="ctl">
+      <label for="rng-beta">Baumgarte係数 β<output id="out-beta">0.20</output></label>
+      <input type="range" id="rng-beta" min="0" max="0.6" step="0.02" value="0.2">
+      <p class="desc">めり込みを速度で押し戻す強さ。0だと沈んだまま戻らず、大きくしすぎると積み木が弾けてジッターします。</p>
+    </div>
+    <div class="ctl">
+      <label>表示</label>
+      <div class="toggle-row">
+        <button class="tgl" id="tgl-contact" aria-pressed="true">接触点を表示</button>
+        <button class="tgl" id="tgl-sleep" aria-pressed="false">色で速度を表示</button>
+      </div>
+      <p class="desc">「色で速度」は、速く動く物体ほど明るく表示します。静止した積み木が落ち着いていく様子が分かります。</p>
+    </div>
+  </div>
+
+  <div class="stats" aria-live="polite">
+    <span class="stat"><span class="lbl">物体数</span><b id="st-bodies">0</b></span>
+    <span class="stat"><span class="lbl">接触数</span><b id="st-contacts">0</b></span>
+    <span class="stat"><span class="lbl">最大めり込み</span><b id="st-pen">0.0 px</b></span>
+    <span class="stat"><span class="lbl">最終反復のインパルス変化</span><b id="st-resid">—</b></span>
+  </div>
+
+  <div class="chart-wrap">
+    <div class="ttl">1ステップ内の収束 — 反復ごとのインパルス変化量（対数スケール）</div>
+    <canvas class="chart" id="chart" width="980" height="150" aria-label="反復ごとの収束グラフ"></canvas>
+    <p class="hint">反復を重ねるほど変化量が0へ近づく＝解に収束している証拠です。反復回数を変えると、打ち切る位置が変わります。</p>
+  </div>
+
+  <div class="try">
+    <b>試してみよう</b>
+    <ol>
+      <li>タワーを作り、反復回数を <b>1</b> に下げる → 下段が荷重を受け止めきれず、ゆっくり沈んで崩れます。</li>
+      <li>反復10回で安定させてから、ウォームスタートを <b>OFF</b> にする → 微振動が増え、積み木が落ち着かなくなります。</li>
+      <li>β を <b>0.6</b> まで上げる → めり込みの押し戻しが強すぎて、接触が「爆発」気味に弾けます。</li>
+    </ol>
+  </div>
+</section>
+
+<!-- ================= 1D DEMO ================= -->
+<section id="oned">
+  <h2><span class="no">DEMO 2</span>1次元で「逐次」を1反復ずつ追う</h2>
+  <p>逐次インパルス法の心臓部は「<strong>1つの接触を解く → その結果を速度に即反映 → 次の接触へ</strong>」という処理です。接した3つの玉で見てみましょう。左の玉だけが速度3で動き、残りは静止して接しています。拘束は「玉同士はめり込まない（離れる方向の相対速度 ≥ 0）」だけです。</p>
+
+  <div class="card oned-wrap">
+    <div class="oned-stage" id="oned-stage">
+      <div class="ball-cell">
+        <div class="ball" style="background:#c2410c">玉 A</div>
+        <div class="vbar-box"><div class="vbar" id="bar0"></div></div>
+        <div class="vnum" id="vnum0">v = 3.00</div>
+        <div class="vlab">速度</div>
+      </div>
+      <div class="ball-cell">
+        <div class="ball" style="background:#0f766e">玉 B</div>
+        <div class="vbar-box"><div class="vbar" id="bar1"></div></div>
+        <div class="vnum" id="vnum1">v = 0.00</div>
+        <div class="vlab">速度</div>
+      </div>
+      <div class="ball-cell">
+        <div class="ball" style="background:#334155">玉 C</div>
+        <div class="vbar-box"><div class="vbar" id="bar2"></div></div>
+        <div class="vnum" id="vnum2">v = 0.00</div>
+        <div class="vlab">速度</div>
+      </div>
+    </div>
+    <div class="contact-lab">
+      <span class="cl">接触 A–B の蓄積インパルス λ₁ = <span id="lam0">0.00</span></span>
+      <span class="cl">接触 B–C の蓄積インパルス λ₂ = <span id="lam1">0.00</span></span>
+    </div>
+    <div class="iter-badge">反復 <b id="iter-count">0</b> 回目　／　処理順：<span id="order-lab">A–B → B–C</span></div>
+    <div class="oned-btns">
+      <button class="btn primary" id="btn-iter">1反復進める</button>
+      <button class="btn" id="btn-auto">収束まで自動</button>
+      <button class="btn" id="btn-order">処理順を入れ替える</button>
+      <button class="btn warn" id="btn-reset1d">リセット</button>
+    </div>
+    <p class="note" style="text-align:center;margin-top:12px">1反復目では A–B を解いた瞬間に B が動き出し、その B が C を押す分は「次の反復」まで伝わりません。何周かすると全玉が v = 1.00 で一緒に動く解（運動量保存 3 = 1+1+1）に収束します。処理順を入れ替えると途中の値は変わりますが、収束先は同じです — これが Gauss-Seidel 型反復の性質です。</p>
+  </div>
+</section>
+
+<!-- ================= IDEA ================= -->
+<section id="idea">
+  <h2><span class="no">01</span>考え方 — 衝突を「力」ではなく「インパルス」で解く</h2>
+  <p>高校物理の力積そのものです。物体の速度変化は、加えたインパルス <var>J</var> を質量で割ったものに等しくなります。</p>
+  <div class="formula">
+    <div class="f">Δv = J / m　　（回転は Δω = I⁻¹ (r × J)）</div>
+    <div class="cap">J は「力 × 時間」ですが、衝突のような一瞬の現象では力そのものは観測も制御もできません。そこで物理エンジンは「速度をどれだけ変えるか」を直接の未知数にします。Δt の長さに左右されず、衝突の前後で速度が不連続に変わる現象をそのまま扱えるのが利点です。</div>
+  </div>
+  <h3>衝突を「拘束（constraint）」として書き直す</h3>
+  <p>接触は「2つの物体は互いにめり込んではいけない」という条件です。接触点の位置の差を法線方向に射影した量を <var>C</var> とすると、条件は <var>C</var> ≥ 0。これを時間微分すると速度の条件になり、エンジンが実際に解くのはこちらの形です。</p>
+  <div class="formula">
+    <div class="f">C = (p<sub>B</sub> − p<sub>A</sub>) · n − d ≥ 0<br>Ċ = n · (v<sub>B</sub> + ω<sub>B</sub> × r<sub>B</sub> − v<sub>A</sub> − ω<sub>A</sub> × r<sub>A</sub>) ≥ −bias</div>
+    <div class="cap">n は接触法線、r は重心から接触点へのベクトル、d は本来の距離（円なら半径の和など）。「法線方向の相対速度が（めり込み解消分 bias を除いて）負になってはいけない」という不等式拘束です。押す方向のインパルスしか働かない（引っ張れない）ため、解くべきインパルス λ は常に λ ≥ 0 というクランプ付きになります。</div>
+  </div>
+  <div class="fig" aria-hidden="true">
+    <svg width="520" height="170" viewBox="0 0 520 170" role="img" aria-label="接触する2つの箱と法線・インパルスの図">
+      <rect x="70" y="45" width="130" height="90" rx="8" fill="#0f766e" opacity=".85"/>
+      <rect x="212" y="45" width="130" height="90" rx="8" fill="#c2410c" opacity=".85"/>
+      <circle cx="206" cy="90" r="6" fill="#dc2626" stroke="#fff" stroke-width="2"/>
+      <line x1="206" y1="90" x2="290" y2="90" stroke="#dc2626" stroke-width="3" marker-end="url(#ah)"/>
+      <line x1="206" y1="90" x2="122" y2="90" stroke="#dc2626" stroke-width="3" stroke-dasharray="5 4" marker-end="url(#ah2)"/>
+      <text x="248" y="76" font-size="14" fill="#dc2626" font-weight="bold">n（法線）</text>
+      <text x="96" y="160" font-size="13" fill="currentColor">物体 A</text>
+      <text x="252" y="160" font-size="13" fill="currentColor">物体 B</text>
+      <text x="368" y="80" font-size="13" fill="currentColor">接触点に法線方向の</text>
+      <text x="368" y="100" font-size="13" fill="currentColor">インパルス J = λn を加え、</text>
+      <text x="368" y="120" font-size="13" fill="currentColor">めり込む速度を打ち消す</text>
+      <defs>
+        <marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#dc2626"/></marker>
+        <marker id="ah2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#dc2626"/></marker>
+      </defs>
+    </svg>
+  </div>
+  <h3>なぜ「逐次」なのか</h3>
+  <p>接触が1つだけなら、必要な λ は一発で計算できます（次の節）。問題は接触が何十個もあり、しかも互いに影響し合うことです。積み木の下段にかかる荷重は、上段すべての接触を通じて伝わります。全接触を連立方程式として厳密に解く方法（LCPを直接解く）もありますが、重くて実装も難しい。そこで、<strong>接触を1つずつ「今の速度に対する正解」になるよう解き、速度へ即座に反映して次へ進み、全接触を何周も繰り返す</strong> — これが逐次インパルス法です。線形方程式の Gauss-Seidel 反復を、不等式拘束とクランプ付きでやっていると見なせます。</p>
+</section>
+
+<!-- ================= MATH ================= -->
+<section id="math">
+  <h2><span class="no">02</span>数式 — 1つの接触を解く</h2>
+  <p>接触1つについて、法線方向の相対速度 <var>v<sub>n</sub></var> を目標値（bias）まで変えるインパルス λ は、閉じた形で書けます。</p>
+  <div class="formula">
+    <div class="f">λ = −(v<sub>n</sub> − bias) / k<sub>n</sub>,　　k<sub>n</sub> = n<sup>T</sup> M⁻¹ J<sup>T</sup> … を展開すると<br>k<sub>n</sub> = (1/m<sub>A</sub> + 1/m<sub>B</sub>) + I<sub>A</sub>⁻¹(r<sub>A</sub>×n)² + I<sub>B</sub>⁻¹(r<sub>B</sub>×n)²</div>
+    <div class="cap">k<sub>n</sub> は「有効質量の逆数」。接触点が重心から離れるほど回転しやすくなり、同じインパルスでも速度が大きく変わる、という効果が (r×n)² の項に入っています。エンジン内部では 1/k<sub>n</sub> を normal mass として事前に計算しておきます。bias には、めり込み解消（Baumgarte）と反発係数による跳ね返り速度が入ります。</div>
+  </div>
+  <h3>蓄積インパルスとクランプ — ここが逐次法の肝</h3>
+  <p>反復の中では、各反復で求めた λ をそのまま使うのではなく、<strong>累積値 λ<sub>acc</sub> を保持し、合計が負にならないようクランプしてから、差分だけを適用</strong>します。</p>
+  <div class="formula">
+    <div class="f">λ<sub>new</sub> = max(0, λ<sub>acc</sub> + Δλ),　　Δλ<sub>applied</sub> = λ<sub>new</sub> − λ<sub>acc</sub></div>
+    <div class="cap">「接触は押すだけで引けない」という物理を、累積量へのクランプで表現します。途中反復で一度押した分を後の反復で「取り消す」こともでき、反復全体として正しい解に収束します。単発の Δλ だけをクランプする素朴な実装だと収束性が大きく劣ります。</div>
+  </div>
+  <h3>摩擦も同じ枠組みで</h3>
+  <p>接線方向にも同じ逐次インパルスを適用し、クーロン摩擦の条件でクランプするだけです。</p>
+  <div class="formula">
+    <div class="f">|λ<sub>t,acc</sub>| ≤ μ · λ<sub>n,acc</sub></div>
+    <div class="cap">摩擦インパルスの上限が、その接触の法線インパルスに比例します（摩擦錐）。だから解く順番は「法線 → 摩擦」が基本で、反復のたびに上限も更新されます。μ は摩擦係数で、2物体の値の幾何平均や平均を取るのが通例です。</div>
+  </div>
+</section>
+
+<!-- ================= TRICKS ================= -->
+<section id="tricks">
+  <h2><span class="no">03</span>安定化の工夫 — 理論だけでは積み木は崩れる</h2>
+  <div class="grid2">
+    <div class="mini">
+      <h4>ウォームスタート（Warm Starting）</h4>
+      <p>接触は数フレーム続くことが多く、前フレームの解 λ<sub>acc</sub> は今フレームの解に近いはずです。それを初期値として反復を始めると、少ない反復でもほぼ収束した状態からスタートできます。接触をフレーム間で対応付けるID管理が必要で、実装の手間の大半はここにあります。デモ1で OFF にすると効果が体感できます。</p>
+    </div>
+    <div class="mini">
+      <h4>Baumgarte 安定化と slop</h4>
+      <p>速度拘束だけでは、一度めり込んだ物体は戻れません。そこで bias に「めり込み量 × β / Δt」の押し戻し速度を加えます。ただし完全に戻そうとすると振動するので、slop（許容めり込み、例：0.5〜数px）までは無視し、β も 0.1〜0.3 程度に抑えます。デモ1の β スライダで両極端を試せます。</p>
+    </div>
+    <div class="mini">
+      <h4>Split Impulse / 位置補正の分離</h4>
+      <p>Baumgarte の押し戻しは「余分な運動エネルギー」を生み、跳ねる・膨らむ原因になります。対策として、位置補正専用の疑似速度（pseudo velocity）を別に持ち、位置だけを直して実速度には混ぜない方法があります。近年の Box2D は反発と位置解決を分離する方向に進化しています。</p>
+    </div>
+    <div class="mini">
+      <h4>スリープと接触の永続化</h4>
+      <p>静止した積み木でも毎フレーム全接触を解き直すのは無駄なので、速度が閾値以下の状態が続いた物体は「眠らせて」計算から外します。また接触点（マニフォールド）をフレーム間で保持すると、ウォームスタートと摩擦の安定性が大きく上がります。逐次法の実用性能は、反復そのものより周辺の管理で決まります。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= COMPARE ================= -->
+<section id="compare">
+  <h2><span class="no">04</span>長所・短所と採用例</h2>
+  <table>
+    <tr><th style="width:22%">観点</th><th>逐次インパルス法</th></tr>
+    <tr><td><b>長所</b></td><td>実装が単純で軽い（接触あたり定数時間）。反復回数で精度とコストを調整できる。ウォームスタートと相性がよく、積み重ねが安定する。摩擦・ジョイント（距離・回転関節など）も同じ「拘束＋インパルス」の枠組みに統一できる。</td></tr>
+    <tr><td><b>短所</b></td><td>反復を打ち切る限り近似解でしかない。重いものの下に軽いものがある質量比の大きい場面や、長い拘束チェーンでは収束が遅い。処理順に結果が依存する。剛性（stiffness）を直接は扱えず、バネ的なものは別途工夫が要る。</td></tr>
+    <tr><td><b>対抗馬</b></td><td>LCP（線形相補性問題）として定式化し Dantzig 法などで直接解く方法は厳密だが重く、ゲームでは少数派。ペナルティ法（バネで押し返す）は単純だが不安定で積み重ねに弱い。近年のエンジンは逐次法を時間方向に細かく刻む TGS（Temporal Gauss-Seidel）などへ発展させています。</td></tr>
+    <tr><td><b>採用例</b></td><td>Box2D（Erin Catto が GDC などで手法を詳しく公開）、Bullet Physics、Chipmunk、Matter.js など、2D/3D を問わず多くのゲーム物理エンジンの基盤。Unity の PhysX 系ソルバも同じ逐次型の発想に連なります。</td></tr>
+  </table>
+  <p class="note">補足：逐次インパルス法は Erin Catto が Box2D の文脈で広めた実践的手法として知られ、その講演資料（GDC 2005〜）が今も一次資料として読まれています。「Sequential Impulse」で検索すると本人のスライドに辿り着けます。</p>
+</section>
+
+<!-- ================= CODE ================= -->
+<section id="code">
+  <h2><span class="no">05</span>擬似コード — 1フレームの流れ</h2>
+<pre><span class="cm">// 1. 外力を積分（重力など）</span>
+<span class="kw">for</span> body <span class="kw">in</span> bodies: body.v += gravity * dt
+
+<span class="cm">// 2. 衝突検出 → 接触（マニフォールド）生成</span>
+contacts = <span class="fn">detectCollisions</span>(bodies)
+
+<span class="cm">// 3. 事前計算：有効質量・bias・前フレームの λ を復元</span>
+<span class="kw">for</span> c <span class="kw">in</span> contacts:
+    c.massN = <span class="fn">1 / effectiveMass</span>(c)
+    c.bias  = baumgarteβ / dt * <span class="fn">max</span>(0, c.penetration − slop)
+    c.λn = warmStart ? cache[c.id].λn : 0   <span class="cm">// ウォームスタート</span>
+    c.λt = warmStart ? cache[c.id].λt : 0
+    <span class="fn">applyImpulse</span>(c, c.λn * c.n + c.λt * c.t)
+
+<span class="cm">// 4. 逐次反復：接触を1つずつ解き、速度へ即反映</span>
+<span class="kw">for</span> i <span class="kw">in</span> 1..iterations:
+    <span class="kw">for</span> c <span class="kw">in</span> contacts:
+        <span class="cm">// 法線方向</span>
+        Δλ = c.massN * (c.bias − <span class="fn">normalVelocity</span>(c))
+        newλ = <span class="fn">max</span>(0, c.λn + Δλ)          <span class="cm">// 蓄積量をクランプ</span>
+        <span class="fn">applyImpulse</span>(c, (newλ − c.λn) * c.n); c.λn = newλ
+        <span class="cm">// 摩擦（接線方向、上限は μ·λn）</span>
+        Δλt = c.massT * (−<span class="fn">tangentVelocity</span>(c))
+        newλt = <span class="fn">clamp</span>(c.λt + Δλt, −μ*c.λn, μ*c.λn)
+        <span class="fn">applyImpulse</span>(c, (newλt − c.λt) * c.t); c.λt = newλt
+
+<span class="cm">// 5. 位置を積分し、λ を次フレーム用に保存</span>
+<span class="kw">for</span> body <span class="kw">in</span> bodies: body.p += body.v * dt
+cache = { c.id: (c.λn, c.λt) <span class="kw">for</span> c <span class="kw">in</span> contacts }</pre>
+  <p>このページのデモ1は、まさにこの擬似コード通りの構造で実装されています（反復回数・β・ウォームスタートの各パラメータが、そのまま上の変数に対応します）。パラメータを変えて挙動がどう変わるかを眺めると、各行の役割が実感として結びつくはずです。</p>
+</section>
+
+<footer>
+  逐次インパルス法デモ — シミュレーションはブラウザ内でリアルタイム計算しています。参考文献として Erin Catto「Iterative Dynamics with Temporal Coherence」(GDC 2005) および Box2D のドキュメントが一次資料としておすすめです。
+</footer>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   Sequential Impulse solver — boxes & circles, SAT / closest point
+   ============================================================ */
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+const cross = (ax, ay, bx, by) => ax * by - ay * bx;
+
+let nextId = 1;
+const PALETTE = ["#0f766e", "#c2410c", "#334155", "#b45309", "#1d6fb8", "#7c3aed", "#0e7a5f", "#b3352b"];
+let colorIdx = 0;
+
+function makeBox(x, y, w, h, opts) {
+  opts = opts || {};
+  const density = opts.density || 1;
+  const m = density * w * h / 900;
+  const I = m * (w * w + h * h) / 12;
+  return {
+    id: nextId++, type: "box", x, y, a: opts.angle || 0,
+    vx: 0, vy: 0, w: 0, hw: w / 2, hh: h / 2,
+    invM: opts.static ? 0 : 1 / m, invI: opts.static ? 0 : 1 / I,
+    fric: opts.fric != null ? opts.fric : 0.45, rest: opts.rest != null ? opts.rest : 0.0,
+    color: opts.color || PALETTE[colorIdx++ % PALETTE.length]
+  };
+}
+function makeCircle(x, y, r, opts) {
+  opts = opts || {};
+  const density = opts.density || 1;
+  const m = density * Math.PI * r * r / 900;
+  const I = 0.5 * m * r * r;
+  return {
+    id: nextId++, type: "circle", x, y, a: 0,
+    vx: 0, vy: 0, w: 0, r,
+    invM: opts.static ? 0 : 1 / m, invI: opts.static ? 0 : 1 / I,
+    fric: opts.fric != null ? opts.fric : 0.35, rest: opts.rest != null ? opts.rest : 0.25,
+    color: opts.color || PALETTE[colorIdx++ % PALETTE.length]
+  };
+}
+
+const canvas = document.getElementById("sim");
+const ctx = canvas.getContext("2d");
+let W = 980, H = 520, groundY = H - 42;
+
+let bodies = [];
+let contacts = [];
+let warmCache = new Map();
+let residualHist = [];
+
+const params = { iterations: 10, warm: true, beta: 0.2, showContacts: true, showSpeed: false, slop: 0.5 };
+const GRAV = 980;
+
+/* ---------- geometry helpers ---------- */
+function boxCorners(b) {
+  const c = Math.cos(b.a), s = Math.sin(b.a);
+  const pts = [];
+  const local = [[-b.hw, -b.hh], [b.hw, -b.hh], [b.hw, b.hh], [-b.hw, b.hh]];
+  for (let i = 0; i < 4; i++) {
+    const lx = local[i][0], ly = local[i][1];
+    pts.push({ x: b.x + lx * c - ly * s, y: b.y + lx * s + ly * c, idx: i });
+  }
+  return pts;
+}
+function toLocal(b, px, py) {
+  const c = Math.cos(b.a), s = Math.sin(b.a);
+  const dx = px - b.x, dy = py - b.y;
+  return { x: dx * c + dy * s, y: -dx * s + dy * c };
+}
+function toWorld(b, lx, ly) {
+  const c = Math.cos(b.a), s = Math.sin(b.a);
+  return { x: b.x + lx * c - ly * s, y: b.y + lx * s + ly * c };
+}
+function pointInBox(p, b, pad) {
+  const l = toLocal(b, p.x, p.y);
+  return Math.abs(l.x) <= b.hw + (pad || 0) && Math.abs(l.y) <= b.hh + (pad || 0);
+}
+function support(b, nx, ny) {
+  const pts = boxCorners(b);
+  let best = pts[0], bd = pts[0].x * nx + pts[0].y * ny;
+  for (const p of pts) { const d = p.x * nx + p.y * ny; if (d > bd) { bd = d; best = p; } }
+  return best;
+}
+
+function addContact(list, a, b, nx, ny, px, py, pen, feat) {
+  if (pen < -0.5) return;
+  list.push({ a, b, nx, ny, px, py, pen: Math.max(0, pen), key: a.id + ":" + b.id + ":" + feat, an: 0, at: 0 });
+}
+
+/* ---------- narrow phase ---------- */
+function collideBoxBox(list, A, B) {
+  const axes = [];
+  for (const b of [A, B]) {
+    const c = Math.cos(b.a), s = Math.sin(b.a);
+    axes.push({ x: c, y: s }, { x: -s, y: c });
+  }
+  const cA = boxCorners(A), cB = boxCorners(B);
+  let minPen = Infinity, bestAxis = null;
+  for (const ax of axes) {
+    let mnA = 1e9, mxA = -1e9, mnB = 1e9, mxB = -1e9;
+    for (const p of cA) { const d = p.x * ax.x + p.y * ax.y; if (d < mnA) mnA = d; if (d > mxA) mxA = d; }
+    for (const p of cB) { const d = p.x * ax.x + p.y * ax.y; if (d < mnB) mnB = d; if (d > mxB) mxB = d; }
+    const overlap = Math.min(mxA, mxB) - Math.max(mnA, mnB);
+    if (overlap < 0) return;
+    if (overlap < minPen) { minPen = overlap; bestAxis = ax; }
+  }
+  let nx = bestAxis.x, ny = bestAxis.y;
+  if ((B.x - A.x) * nx + (B.y - A.y) * ny < 0) { nx = -nx; ny = -ny; }
+  let found = 0;
+  for (const p of cA) if (pointInBox(p, B, 0.5)) { addContact(list, A, B, nx, ny, p.x, p.y, minPen, "a" + p.idx); found++; }
+  for (const p of cB) if (pointInBox(p, A, 0.5)) { addContact(list, A, B, nx, ny, p.x, p.y, minPen, "b" + p.idx); found++; }
+  if (!found) {
+    const pa = support(A, nx, ny), pb = support(B, -nx, -ny);
+    addContact(list, A, B, nx, ny, (pa.x + pb.x) / 2, (pa.y + pb.y) / 2, minPen, "e");
+  }
+}
+function collideCircleCircle(list, A, B) {
+  const dx = B.x - A.x, dy = B.y - A.y;
+  const rr = A.r + B.r, d2 = dx * dx + dy * dy;
+  if (d2 >= rr * rr) return;
+  const d = Math.sqrt(d2) || 0.001;
+  const nx = dx / d, ny = dy / d;
+  addContact(list, A, B, nx, ny, A.x + nx * (A.r - (rr - d) / 2), A.y + ny * (A.r - (rr - d) / 2), rr - d, "c");
+}
+function collideCircleBox(list, C, B) { // A=circle, B=box ; normal from circle to box? we want from A to B handled generically: use a=C,b=B, normal from A->B
+  const l = toLocal(B, C.x, C.y);
+  const cx = clamp(l.x, -B.hw, B.hw), cy = clamp(l.y, -B.hh, B.hh);
+  const inside = (cx === l.x && cy === l.y);
+  let nx, ny, px, py, pen;
+  if (inside) {
+    const dxr = B.hw - Math.abs(l.x), dyr = B.hh - Math.abs(l.y);
+    let lnx = 0, lny = 0, exit;
+    if (dxr < dyr) { lnx = l.x >= 0 ? 1 : -1; exit = dxr; } else { lny = l.y >= 0 ? 1 : -1; exit = dyr; }
+    const wp = toWorld(B, l.x + lnx * 0, l.y + lny * 0);
+    const c = Math.cos(B.a), s = Math.sin(B.a);
+    // normal from box toward circle = local normal rotated; contact normal (A->B) is opposite
+    const wnx = lnx * c - lny * s, wny = lnx * s + lny * c;
+    nx = -wnx; ny = -wny; px = wp.x; py = wp.y; pen = C.r + exit;
+  } else {
+    const wp = toWorld(B, cx, cy);
+    let dx = wp.x - C.x, dy = wp.y - C.y;
+    const d = Math.hypot(dx, dy);
+    if (d >= C.r) return;
+    if (d < 0.001) return;
+    nx = dx / d; ny = dy / d; px = wp.x; py = wp.y; pen = C.r - d;
+  }
+  addContact(list, C, B, nx, ny, px, py, pen, "cb");
+}
+function collideGround(list, b) {
+  if (b.type === "box") {
+    const pts = boxCorners(b);
+    for (const p of pts) {
+      if (p.y > groundY) addContact(list, GROUND, b, 0, -1, p.x, p.y, p.y - groundY, "g" + p.idx);
+    }
+  } else {
+    if (b.y + b.r > groundY) addContact(list, GROUND, b, 0, -1, b.x, groundY, b.y + b.r - groundY, "g");
+  }
+}
+const GROUND = { id: 0, type: "ground", x: 0, y: 0, vx: 0, vy: 0, w: 0, invM: 0, invI: 0, fric: 0.6, rest: 0 };
+
+function detect() {
+  const list = [];
+  for (const b of bodies) collideGround(list, b);
+  for (let i = 0; i < bodies.length; i++) {
+    for (let j = i + 1; j < bodies.length; j++) {
+      const A = bodies[i], B = bodies[j];
+      if (A.invM === 0 && B.invM === 0) continue;
+      if (A.type === "box" && B.type === "box") collideBoxBox(list, A, B);
+      else if (A.type === "circle" && B.type === "circle") collideCircleCircle(list, A, B);
+      else if (A.type === "circle" && B.type === "box") collideCircleBox(list, A, B);
+      else if (A.type === "box" && B.type === "circle") {
+        // swap so circle is A; contact normal flips accordingly inside addContact usage:
+        const before = list.length;
+        collideCircleBox(list, B, A);
+        for (let k = before; k < list.length; k++) {
+          const c = list[k];
+          const tmp = c.a; c.a = c.b; c.b = tmp;
+          c.nx = -c.nx; c.ny = -c.ny;
+          c.key = c.a.id + ":" + c.b.id + ":cb";
+        }
+      }
+    }
+  }
+  return list;
+}
+
+/* ---------- solver ---------- */
+function relVelAt(c) {
+  const rvx = (c.b.vx + -c.b.w * (c.py - c.b.y)) - (c.a.vx + -c.a.w * (c.py - c.a.y));
+  const rvy = (c.b.vy + c.b.w * (c.px - c.b.x)) - (c.a.vy + c.a.w * (c.px - c.a.x));
+  return { x: rvx, y: rvy };
+}
+function applyImpulse(c, jx, jy) {
+  c.a.vx -= c.a.invM * jx; c.a.vy -= c.a.invM * jy;
+  c.a.w -= c.a.invI * cross(c.px - c.a.x, c.py - c.a.y, jx, jy);
+  c.b.vx += c.b.invM * jx; c.b.vy += c.b.invM * jy;
+  c.b.w += c.b.invI * cross(c.px - c.b.x, c.py - c.b.y, jx, jy);
+}
+
+function step(dt) {
+  for (const b of bodies) { if (b.invM > 0) b.vy += GRAV * dt; }
+
+  contacts = detect();
+
+  // pre-solve
+  const newCache = new Map();
+  for (const c of contacts) {
+    c.rax = c.px - c.a.x; c.ray = c.py - c.a.y;
+    c.rbx = c.px - c.b.x; c.rby = c.py - c.b.y;
+    c.tx = -c.ny; c.ty = c.nx;
+    const rna = cross(c.rax, c.ray, c.nx, c.ny), rnb = cross(c.rbx, c.rby, c.nx, c.ny);
+    const kn = c.a.invM + c.b.invM + c.a.invI * rna * rna + c.b.invI * rnb * rnb;
+    c.massN = kn > 0 ? 1 / kn : 0;
+    const rta = cross(c.rax, c.ray, c.tx, c.ty), rtb = cross(c.rbx, c.rby, c.tx, c.ty);
+    const kt = c.a.invM + c.b.invM + c.a.invI * rta * rta + c.b.invI * rtb * rtb;
+    c.massT = kt > 0 ? 1 / kt : 0;
+    c.mu = Math.sqrt(c.a.fric * c.b.fric);
+    const vn0 = (() => { const rv = relVelAt(c); return rv.x * c.nx + rv.y * c.ny; })();
+    const e = Math.max(c.a.rest, c.b.rest);
+    const restBias = vn0 < -60 ? -e * vn0 : 0;
+    c.bias = Math.max((params.beta / dt) * Math.max(0, c.pen - params.slop), restBias);
+    const old = params.warm ? warmCache.get(c.key) : null;
+    c.an = old ? old.an : 0;
+    c.at = old ? old.at : 0;
+    if (c.an || c.at) applyImpulse(c, c.nx * c.an + c.tx * c.at, c.ny * c.an + c.ty * c.at);
+    newCache.set(c.key, c);
+  }
+
+  // sequential iterations
+  residualHist = [];
+  for (let it = 0; it < params.iterations; it++) {
+    let maxDelta = 0;
+    for (const c of contacts) {
+      // normal
+      let rv = relVelAt(c);
+      const vn = rv.x * c.nx + rv.y * c.ny;
+      let dl = c.massN * (c.bias - vn);
+      const newAn = Math.max(0, c.an + dl);
+      dl = newAn - c.an; c.an = newAn;
+      if (dl !== 0) applyImpulse(c, c.nx * dl, c.ny * dl);
+      if (Math.abs(dl) > maxDelta) maxDelta = Math.abs(dl);
+      // friction
+      rv = relVelAt(c);
+      const vt = rv.x * c.tx + rv.y * c.ty;
+      let dlt = c.massT * (-vt);
+      const maxF = c.mu * c.an;
+      const newAt = clamp(c.at + dlt, -maxF, maxF);
+      dlt = newAt - c.at; c.at = newAt;
+      if (dlt !== 0) applyImpulse(c, c.tx * dlt, c.ty * dlt);
+      if (Math.abs(dlt) > maxDelta) maxDelta = Math.abs(dlt);
+    }
+    residualHist.push(maxDelta);
+  }
+
+  // mouse drag impulse (spring toward pointer)
+  if (drag.body) {
+    const b = drag.body;
+    const pvx = b.vx + -b.w * (drag.py - b.y), pvy = b.vy + b.w * (drag.px - b.x);
+    const desX = (drag.x - drag.px) * 12, desY = (drag.y - drag.py) * 12;
+    const dvx = clamp(desX - pvx, -900, 900), dvy = clamp(desY - pvy, -900, 900);
+    const invM = b.invM;
+    if (invM > 0) {
+      const m = 1 / invM;
+      const jx = m * dvx * 0.35, jy = m * dvy * 0.35;
+      b.vx += invM * jx; b.vy += invM * jy;
+      b.w += b.invI * cross(drag.px - b.x, drag.py - b.y, jx, jy);
+      b.w *= 0.9;
+    }
+  }
+
+  for (const b of bodies) {
+    b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.w * dt;
+    // keep inside walls
+    if (b.x < 14) { b.x = 14; b.vx = Math.abs(b.vx) * 0.3; }
+    if (b.x > W - 14) { b.x = W - 14; b.vx = -Math.abs(b.vx) * 0.3; }
+    if (b.y < 14) { b.y = 14; b.vy = Math.abs(b.vy) * 0.3; }
+  }
+  // prune bodies that somehow fell through
+  bodies = bodies.filter(b => b.y < H + 300);
+
+  // save warm cache
+  warmCache = new Map();
+  for (const c of contacts) warmCache.set(c.key, { an: c.an, at: c.at });
+  void newCache;
+}
+
+/* ---------- scenes ---------- */
+function clearWorld() { bodies = []; warmCache = new Map(); colorIdx = 0; }
+function sceneTower() {
+  clearWorld();
+  const bw = 64, bh = 44, cx = W / 2;
+  for (let i = 0; i < 7; i++) bodies.push(makeBox(cx + (i % 2 ? 3 : -3), groundY - bh / 2 - i * (bh + 0.5), bw, bh, {}));
+  bodies.push(makeCircle(cx - 170, groundY - 130, 24, {}));
+}
+function scenePyramid() {
+  clearWorld();
+  const bw = 58, bh = 40, rows = 5, cx = W / 2;
+  for (let r = 0; r < rows; r++) {
+    const n = rows - r;
+    for (let i = 0; i < n; i++) {
+      bodies.push(makeBox(cx + (i - (n - 1) / 2) * (bw + 2), groundY - bh / 2 - r * (bh + 0.5), bw, bh, {}));
+    }
+  }
+  bodies.push(makeCircle(cx, groundY - rows * bh - 60, 22, { rest: 0.3 }));
+}
+function sceneWall() {
+  clearWorld();
+  for (let i = 0; i < 5; i++) bodies.push(makeBox(W * 0.68, groundY - 21 - i * 42.5, 46, 42, {}));
+  for (let i = 0; i < 3; i++) bodies.push(makeBox(W * 0.68 + 48, groundY - 21 - i * 42.5, 46, 42, {}));
+  const ball = makeCircle(W * 0.2, groundY - 60, 26, { rest: 0.35 });
+  ball.vx = 430; ball.vy = -260;
+  bodies.push(ball);
+  bodies.push(makeCircle(W * 0.3, groundY - 24, 18, {}));
+  bodies.push(makeBox(W * 0.16, groundY - 20, 56, 40, {}));
+}
+function sceneRain() {
+  clearWorld();
+  for (let i = 0; i < 9; i++) {
+    const x = 80 + Math.random() * (W - 160), y = 40 + Math.random() * 200;
+    if (Math.random() < 0.4) bodies.push(makeCircle(x, y, 14 + Math.random() * 14, {}));
+    else bodies.push(makeBox(x, y, 34 + Math.random() * 30, 30 + Math.random() * 22, { angle: Math.random() * 0.8 - 0.4 }));
+  }
+  bodies.push(makeBox(W / 2 - 130, groundY - 160, 190, 16, { static: true, color: "#64748b", angle: 0.16 }));
+  bodies.push(makeBox(W / 2 + 130, groundY - 300, 190, 16, { static: true, color: "#64748b", angle: -0.16 }));
+}
+
+/* ---------- rendering ---------- */
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  // ground
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--ink") || "#333";
+  ctx.globalAlpha = 0.75;
+  ctx.fillRect(0, groundY, W, 3);
+  ctx.globalAlpha = 0.35;
+  ctx.beginPath();
+  for (let x = 6; x < W; x += 18) { ctx.moveTo(x, groundY + 6); ctx.lineTo(x - 8, groundY + 18); }
+  ctx.lineWidth = 2; ctx.strokeStyle = ctx.fillStyle; ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  for (const b of bodies) {
+    ctx.save();
+    ctx.translate(b.x, b.y); ctx.rotate(b.a);
+    let fill = b.color;
+    if (params.showSpeed && b.invM > 0) {
+      const sp = Math.min(1, Math.hypot(b.vx, b.vy) / 500);
+      ctx.globalAlpha = 0.35 + 0.65 * (1 - sp * 0.55);
+      fill = sp > 0.45 ? "#dc2626" : b.color;
+    }
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = "rgba(0,0,0,.28)"; ctx.lineWidth = 1.5;
+    if (b.type === "box") {
+      const r = 5, x = -b.hw, y = -b.hh, w = b.hw * 2, h = b.hh * 2;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x + 7, y + 7); ctx.lineTo(x + w - 7, y + h - 7); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(b.r * 0.85, 0); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  if (params.showContacts) {
+    for (const c of contacts) {
+      ctx.fillStyle = "#dc2626";
+      ctx.beginPath(); ctx.arc(c.px, c.py, 3.5, 0, TAU); ctx.fill();
+      ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(c.px, c.py); ctx.lineTo(c.px + c.nx * 20, c.py + c.ny * 20); ctx.stroke();
+    }
+  }
+  if (drag.body) {
+    ctx.strokeStyle = "rgba(220,38,38,.6)"; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(drag.px, drag.py); ctx.lineTo(drag.x, drag.y); ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+
+/* ---------- chart ---------- */
+const chart = document.getElementById("chart");
+const cctx = chart.getContext("2d");
+function drawChart() {
+  const cw = chart.clientWidth || 600, ch = 150;
+  cctx.clearRect(0, 0, cw, ch);
+  const ink2 = "#8a97a5";
+  cctx.strokeStyle = ink2; cctx.globalAlpha = 0.35; cctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) { const y = 18 + i * (ch - 44) / 3; cctx.beginPath(); cctx.moveTo(44, y); cctx.lineTo(cw - 12, y); cctx.stroke(); }
+  cctx.globalAlpha = 1; cctx.fillStyle = ink2; cctx.font = "11px 'IBM Plex Mono',monospace";
+  cctx.fillText("大", 14, 24); cctx.fillText("小", 14, ch - 22);
+  cctx.fillText("反復 →", cw - 62, ch - 8);
+  if (!residualHist.length) return;
+  const maxIt = 30;
+  const vals = residualHist.map(v => Math.log10(Math.max(v, 1e-6)));
+  const lo = -6, hi = Math.max(1, Math.ceil(Math.max.apply(null, vals)));
+  const X = i => 44 + (i / (maxIt - 1)) * (cw - 58);
+  const Y = v => 18 + (1 - (v - lo) / (hi - lo)) * (ch - 44);
+  cctx.strokeStyle = "#0f766e"; cctx.lineWidth = 2.2; cctx.beginPath();
+  vals.forEach((v, i) => { const x = X(i), y = Y(v); i ? cctx.lineTo(x, y) : cctx.moveTo(x, y); });
+  cctx.stroke();
+  cctx.fillStyle = "#c2410c";
+  vals.forEach((v, i) => { cctx.beginPath(); cctx.arc(X(i), Y(v), 3, 0, TAU); cctx.fill(); });
+  // cutoff line at params.iterations
+  cctx.strokeStyle = "#c2410c"; cctx.globalAlpha = 0.55; cctx.setLineDash([5, 4]);
+  cctx.beginPath(); cctx.moveTo(X(params.iterations - 1), 10); cctx.lineTo(X(params.iterations - 1), ch - 28); cctx.stroke();
+  cctx.setLineDash([]); cctx.globalAlpha = 1;
+}
+
+/* ---------- main loop ---------- */
+let running = true, last = performance.now(), acc = 0;
+const FIXED = 1 / 60;
+const stBodies = document.getElementById("st-bodies"), stContacts = document.getElementById("st-contacts"),
+      stPen = document.getElementById("st-pen"), stResid = document.getElementById("st-resid");
+let frameCount = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  let dt = (now - last) / 1000; last = now;
+  if (dt > 0.06) dt = 0.06;
+  if (running) {
+    acc += dt;
+    while (acc >= FIXED) { step(FIXED); acc -= FIXED; }
+  }
+  draw();
+  frameCount++;
+  if (frameCount % 6 === 0) {
+    stBodies.textContent = bodies.length;
+    stContacts.textContent = contacts.length;
+    let mp = 0; for (const c of contacts) mp = Math.max(mp, c.pen);
+    stPen.textContent = mp.toFixed(1) + " px";
+    const r = residualHist.length ? residualHist[residualHist.length - 1] : 0;
+    stResid.textContent = r < 0.001 ? "≈ 0（収束）" : r.toFixed(2);
+    drawChart();
+  }
+}
+
+/* ---------- interaction ---------- */
+const drag = { body: null, px: 0, py: 0, x: 0, y: 0 };
+function canvasPos(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) };
+}
+function bodyAt(p) {
+  for (let i = bodies.length - 1; i >= 0; i--) {
+    const b = bodies[i];
+    if (b.invM === 0) continue;
+    if (b.type === "circle") { if (Math.hypot(p.x - b.x, p.y - b.y) <= b.r + 4) return b; }
+    else if (pointInBox(p, b, 2)) return b;
+  }
+  return null;
+}
+canvas.addEventListener("pointerdown", e => {
+  const p = canvasPos(e);
+  const b = bodyAt(p);
+  if (b) { drag.body = b; drag.px = p.x; drag.py = p.y; drag.x = p.x; drag.y = p.y; canvas.setPointerCapture(e.pointerId); }
+});
+canvas.addEventListener("pointermove", e => { if (drag.body) { const p = canvasPos(e); drag.x = p.x; drag.y = p.y; } });
+function endDrag() { drag.body = null; }
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+canvas.addEventListener("dblclick", e => {
+  const p = canvasPos(e);
+  bodies.push(makeBox(clamp(p.x, 40, W - 40), clamp(p.y, 30, groundY - 40), 46 + Math.random() * 22, 38 + Math.random() * 14, { angle: Math.random() * 0.5 - 0.25 }));
+});
+
+function fitCanvas() {
+  const container = canvas.parentElement;
+  const w = container.clientWidth;
+  const h = w < 640 ? 400 : 520;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = w; H = h; groundY = H - 42;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  canvas.style.height = h + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  chart.width = Math.round(chart.clientWidth * dpr);
+  chart.height = Math.round(150 * dpr);
+  chart.style.height = "150px";
+  cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+/* ---------- controls ---------- */
+const rngIter = document.getElementById("rng-iter"), outIter = document.getElementById("out-iter");
+rngIter.addEventListener("input", () => { params.iterations = +rngIter.value; outIter.textContent = rngIter.value; });
+const rngBeta = document.getElementById("rng-beta"), outBeta = document.getElementById("out-beta");
+rngBeta.addEventListener("input", () => { params.beta = +rngBeta.value; outBeta.textContent = params.beta.toFixed(2); });
+
+function bindToggle(id, key, cb) {
+  const el = document.getElementById(id);
+  el.addEventListener("click", () => {
+    const on = el.getAttribute("aria-pressed") !== "true";
+    el.setAttribute("aria-pressed", on);
+    params[key] = on;
+    if (id === "tgl-warm") el.textContent = on ? "ON — 前フレームの解から始める" : "OFF — 毎フレーム0から解く";
+    if (cb) cb(on);
+  });
+}
+bindToggle("tgl-warm", "warm");
+bindToggle("tgl-contact", "showContacts");
+bindToggle("tgl-sleep", "showSpeed");
+
+document.querySelectorAll("[data-scene]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const s = btn.getAttribute("data-scene");
+    if (s === "tower") sceneTower();
+    else if (s === "pyramid") scenePyramid();
+    else if (s === "wall") sceneWall();
+    else sceneRain();
+  });
+});
+document.getElementById("btn-add").addEventListener("click", () => {
+  const x = 60 + Math.random() * (W - 120);
+  if (Math.random() < 0.35) bodies.push(makeCircle(x, 60, 16 + Math.random() * 12, {}));
+  else bodies.push(makeBox(x, 60, 40 + Math.random() * 26, 34 + Math.random() * 16, { angle: Math.random() * 0.6 - 0.3 }));
+});
+const btnPause = document.getElementById("btn-pause");
+btnPause.addEventListener("click", () => { running = !running; btnPause.textContent = running ? "一時停止" : "再開"; });
+document.getElementById("btn-step").addEventListener("click", () => { if (!running) { step(FIXED); draw(); drawChart(); } });
+
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { const keep = bodies; fitCanvas(); bodies = keep; }, 150);
+});
+
+/* ============================================================
+   DEMO 2 — 1D sequential impulse, step by step
+   ============================================================ */
+const one = { v: [3, 0, 0], lam: [0, 0], iter: 0, order: [0, 1] };
+function renderOne() {
+  for (let i = 0; i < 3; i++) {
+    document.getElementById("vnum" + i).textContent = "v = " + one.v[i].toFixed(2);
+    document.getElementById("bar" + i).style.height = Math.max(2, Math.abs(one.v[i]) / 3 * 82) + "px";
+  }
+  document.getElementById("lam0").textContent = one.lam[0].toFixed(2);
+  document.getElementById("lam1").textContent = one.lam[1].toFixed(2);
+  document.getElementById("iter-count").textContent = one.iter;
+  document.getElementById("order-lab").textContent = one.order[0] === 0 ? "A–B → B–C" : "B–C → A–B";
+}
+function iterateOne() {
+  for (const ci of one.order) {
+    const a = ci, b = ci + 1; // contact ci connects ball ci and ci+1
+    const vn = one.v[b] - one.v[a];
+    let dl = -0.5 * vn; // massN = m/2, m=1
+    const newLam = Math.max(0, one.lam[ci] + dl);
+    dl = newLam - one.lam[ci];
+    one.lam[ci] = newLam;
+    one.v[a] -= dl; one.v[b] += dl;
+  }
+  one.iter++;
+  renderOne();
+}
+function resetOne() { one.v = [3, 0, 0]; one.lam = [0, 0]; one.iter = 0; renderOne(); }
+document.getElementById("btn-iter").addEventListener("click", iterateOne);
+document.getElementById("btn-auto").addEventListener("click", () => { for (let i = 0; i < 14; i++) iterateOne(); });
+document.getElementById("btn-order").addEventListener("click", () => { one.order = one.order[0] === 0 ? [1, 0] : [0, 1]; renderOne(); });
+document.getElementById("btn-reset1d").addEventListener("click", resetOne);
+renderOne();
+
+/* ---------- init ---------- */
+fitCanvas();
+sceneTower();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

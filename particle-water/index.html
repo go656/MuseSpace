@@ -1,0 +1,995 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>粒子法の水 解説付きデモ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+    </style>
+    <style>
+      :root {
+        --bg: #edf3f6;
+        --panel: #ffffff;
+        --panel-2: #f4f8fa;
+        --ink: #132a3d;
+        --muted: #4c6a7a;
+        --line: #d2dee6;
+        --accent: #0b6bcb;
+        --accent-strong: #095aa9;
+        --accent-ink: #ffffff;
+        --chip: #e2eef7;
+        --formula-bg: #eef5f9;
+        --tank-top: #e3f2fc;
+        --tank-bottom: #c2e2f6;
+        --wall: #33566e;
+        --warn: #b3541e;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #07121b;
+          --panel: #0d1d2b;
+          --panel-2: #0a1826;
+          --ink: #d8eaf5;
+          --muted: #8fb0c3;
+          --line: #1e3a4e;
+          --accent: #4db2ff;
+          --accent-strong: #2f97e8;
+          --accent-ink: #06263f;
+          --chip: #14304a;
+          --formula-bg: #0a1a29;
+          --tank-top: #0b2740;
+          --tank-bottom: #061a2d;
+          --wall: #7fa6bf;
+          --warn: #e89a6a;
+          color-scheme: dark;
+        }
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+        line-height: 1.75;
+        font-size: 16px;
+      }
+      .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 56px; }
+      .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+      h1 {
+        font-size: clamp(26px, 5vw, 38px);
+        line-height: 1.3;
+        margin: 8px 0 10px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+      }
+      .lead { color: var(--muted); max-width: 46em; margin: 0 0 22px; }
+      .lead strong { color: var(--ink); }
+      h2 {
+        font-size: clamp(20px, 3.4vw, 25px);
+        margin: 44px 0 6px;
+        padding-bottom: 8px;
+        border-bottom: 2px solid var(--accent);
+        line-height: 1.4;
+      }
+      h2 .no {
+        display: inline-block;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.62em;
+        font-weight: 600;
+        color: var(--accent-ink);
+        background: var(--accent);
+        border-radius: 6px;
+        padding: 2px 8px;
+        margin-right: 10px;
+        vertical-align: 0.18em;
+      }
+      h3 { font-size: 17px; margin: 26px 0 4px; }
+      p { margin: 8px 0; max-width: 52em; }
+      section p, section li { color: var(--ink); }
+      .muted { color: var(--muted); }
+      .small { font-size: 13.5px; }
+
+      /* ---------- demo layout ---------- */
+      .demo {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      @media (min-width: 920px) {
+        .demo { grid-template-columns: minmax(0, 1fr) 302px; align-items: start; }
+      }
+      .stage-card, .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+      }
+      .stage-card { padding: 10px; }
+      .tank {
+        position: relative;
+        border-radius: 8px;
+        overflow: hidden;
+        background: linear-gradient(180deg, var(--tank-top), var(--tank-bottom));
+        aspect-ratio: 5 / 3;
+      }
+      canvas#sim { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+      .tank .hint {
+        position: absolute; left: 10px; bottom: 8px;
+        font-size: 12.5px; color: var(--muted);
+        background: color-mix(in srgb, var(--panel) 78%, transparent);
+        padding: 2px 8px; border-radius: 999px;
+        pointer-events: none;
+      }
+      .stats {
+        display: flex; flex-wrap: wrap; gap: 6px 18px;
+        padding: 10px 4px 2px;
+        font-size: 13.5px; color: var(--muted);
+      }
+      .stats b { color: var(--ink); font-family: "IBM Plex Mono", monospace; font-weight: 600; }
+      .legend { padding: 2px 4px 0; font-size: 12.5px; color: var(--muted); display: none; }
+      .legend.show { display: block; }
+      .legend .bar {
+        height: 10px; border-radius: 5px; margin: 4px 0 2px;
+        background: linear-gradient(90deg, #1d6fd1, #1ab2c9, #2ecc71, #f1c40f, #e74c3c);
+      }
+      .legend .scale { display: flex; justify-content: space-between; }
+
+      .panel { padding: 14px 16px 16px; }
+      .panel h3 { margin: 0 0 8px; font-size: 15px; }
+      .panel h3:not(:first-child) { margin-top: 20px; }
+      .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+      button {
+        font: inherit; font-size: 14px; font-weight: 500;
+        border: 1px solid var(--line);
+        background: var(--panel-2);
+        color: var(--ink);
+        border-radius: 9px;
+        padding: 6px 12px;
+        cursor: pointer;
+        min-height: 38px;
+      }
+      button:hover { border-color: var(--accent); }
+      button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+      button.primary:hover { background: var(--accent-strong); }
+      button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+      .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+      .seg button { flex: 1 1 auto; padding: 6px 8px; font-size: 13.5px; }
+      .ctl { margin: 12px 0 2px; }
+      .ctl label { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; font-weight: 500; }
+      .ctl label output { font-family: "IBM Plex Mono", monospace; font-size: 13px; color: var(--accent-strong); font-weight: 600; }
+      @media (prefers-color-scheme: dark) { .ctl label output { color: var(--accent); } }
+      .ctl input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 32px; margin: 0; }
+      .ctl .note { font-size: 12.5px; color: var(--muted); margin: 0; line-height: 1.55; }
+      .inspect-box {
+        margin-top: 10px;
+        border: 1px dashed var(--line);
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 13.5px;
+        background: var(--panel-2);
+      }
+      .inspect-box dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 6px 0 0; }
+      .inspect-box dt { color: var(--muted); }
+      .inspect-box dd { margin: 0; font-family: "IBM Plex Mono", monospace; font-weight: 600; text-align: right; }
+
+      /* ---------- explanation ---------- */
+      .formula {
+        background: var(--formula-bg);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin: 10px 0;
+        font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+        font-size: 17px;
+        line-height: 1.9;
+      }
+      .formula .var { font-style: italic; }
+      .steps { list-style: none; counter-reset: st; padding: 0; margin: 14px 0; display: grid; gap: 10px; }
+      .steps li {
+        counter-increment: st;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 14px 16px 12px 58px;
+        position: relative;
+      }
+      .steps li::before {
+        content: counter(st);
+        position: absolute; left: 14px; top: 14px;
+        width: 30px; height: 30px; border-radius: 50%;
+        background: var(--accent); color: var(--accent-ink);
+        font-family: "IBM Plex Mono", monospace; font-weight: 600; font-size: 15px;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .steps h4 { margin: 2px 0 4px; font-size: 16px; }
+      .steps p { margin: 4px 0; font-size: 15px; }
+      .steps .formula { font-size: 15.5px; margin: 8px 0 4px; }
+      table.cmp {
+        width: 100%; border-collapse: collapse; margin: 12px 0;
+        background: var(--panel); font-size: 14.5px;
+        border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+      }
+      table.cmp th, table.cmp td { padding: 9px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+      table.cmp thead th { background: var(--chip); font-weight: 700; }
+      table.cmp tbody th { font-weight: 700; white-space: nowrap; background: var(--panel-2); }
+      table.cmp tr:last-child th, table.cmp tr:last-child td { border-bottom: none; }
+      .figrow { display: grid; gap: 14px; grid-template-columns: 1fr; margin: 12px 0; }
+      @media (min-width: 760px) { .figrow { grid-template-columns: 1fr 1fr; } }
+      figure {
+        margin: 0; background: var(--panel); border: 1px solid var(--line);
+        border-radius: 12px; padding: 14px 16px;
+      }
+      figure figcaption { font-size: 13.5px; color: var(--muted); margin-top: 8px; }
+      figure h4 { margin: 0 0 6px; font-size: 15px; }
+      canvas#kernelChart { width: 100%; height: 190px; display: block; }
+      .klegend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin-top: 6px; }
+      .klegend span::before { content: ""; display: inline-block; width: 18px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; background: var(--c); }
+      ul.try { padding-left: 1.3em; }
+      ul.try li { margin: 5px 0; }
+      .spec {
+        margin-top: 40px; border-top: 1px solid var(--line); padding-top: 14px;
+        font-size: 13.5px; color: var(--muted);
+      }
+      .spec dt { font-weight: 700; color: var(--ink); float: left; margin-right: 10px; }
+      .spec dd { margin: 0 0 4px; overflow: hidden; }
+      a { color: var(--accent-strong); }
+      @media (prefers-color-scheme: dark) { a { color: var(--accent); } }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>粒子法の水 ― SPHシミュレーションと仕組みの解説</h1>
+      <p class="lead">
+        水を「格子」ではなく、<strong>たくさんの粒子の集まり</strong>として計算する方法が粒子法です。
+        下の水槽は、粒子法の一種である <strong>SPH（Smoothed Particle Hydrodynamics）</strong> で
+        毎フレーム実際に計算しています。ドラッグでかき混ぜたり、重力・粘性・硬さを変えたりしながら、
+        後半の解説と見比べてみてください。
+      </p>
+
+      <div class="demo">
+        <div class="stage-card">
+          <div class="tank">
+            <canvas id="sim" aria-label="SPH法による水の粒子シミュレーション"></canvas>
+            <div class="hint" id="tankHint">ドラッグ＝かき混ぜる</div>
+          </div>
+          <div class="stats">
+            <span>粒子数 <b id="statN">–</b></span>
+            <span>FPS <b id="statFps">–</b></span>
+            <span>物理計算 <b id="statMs">–</b> ms/frame</span>
+            <span>状態 <b id="statState">実行中</b></span>
+          </div>
+          <div class="legend" id="legend">
+            <div class="bar"></div>
+            <div class="scale"><span id="legendLo">低</span><span id="legendHi">高</span></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>操作</h3>
+          <div class="btnrow">
+            <button id="btnPause" type="button">一時停止</button>
+            <button id="btnStep" type="button">1ステップ</button>
+            <button id="btnReset" type="button">リセット（ダム決壊）</button>
+            <button id="btnPour" type="button" aria-pressed="false">水を注ぐ</button>
+            <button id="btnInspect" type="button" aria-pressed="false">粒子を調べる</button>
+          </div>
+
+          <h3>色分け表示</h3>
+          <div class="seg" role="group" aria-label="粒子の色分け">
+            <button type="button" data-mode="normal" aria-pressed="true">通常</button>
+            <button type="button" data-mode="pressure" aria-pressed="false">圧力</button>
+            <button type="button" data-mode="density" aria-pressed="false">密度</button>
+            <button type="button" data-mode="speed" aria-pressed="false">速さ</button>
+          </div>
+
+          <h3>パラメータ</h3>
+          <div class="ctl">
+            <label for="rngGravity">重力 <output id="outGravity"></output></label>
+            <input type="range" id="rngGravity" min="0" max="60" step="1" value="32" />
+            <p class="note">粒子すべてに働く外力。0にすると無重力で漂います。</p>
+          </div>
+          <div class="ctl">
+            <label for="rngGas">圧力の硬さ k <output id="outGas"></output></label>
+            <input type="range" id="rngGas" min="300" max="5000" step="50" value="2000" />
+            <p class="note">状態方程式 p = k(ρ − ρ₀) の係数。小さいと圧縮される「気体っぽい」振る舞いに。</p>
+          </div>
+          <div class="ctl">
+            <label for="rngVisc">粘性 μ <output id="outVisc"></output></label>
+            <input type="range" id="rngVisc" min="0" max="3" step="0.05" value="1.2" />
+            <p class="note">隣の粒子との速度差をならす力。大きいと蜂蜜のようにねっとりします。</p>
+          </div>
+          <div class="ctl">
+            <label for="rngCount">粒子数 <output id="outCount"></output></label>
+            <input type="range" id="rngCount" min="300" max="1500" step="50" value="900" />
+            <p class="note">増やすと細部まで表現できますが、計算量は近傍探索ぶん増えます。</p>
+          </div>
+
+          <div class="inspect-box" id="inspectBox" hidden>
+            <b>調べている粒子</b>
+            <p class="muted small" style="margin:2px 0 0">水槽の上にポインタを置くと、最も近い粒子とその近傍を表示します。</p>
+            <dl>
+              <dt>近傍粒子数</dt><dd id="insNeighbors">–</dd>
+              <dt>密度 ρ</dt><dd id="insRho">–</dd>
+              <dt>ρ / ρ₀</dt><dd id="insRhoRatio">–</dd>
+              <dt>圧力 p</dt><dd id="insPressure">–</dd>
+              <dt>速さ |v|</dt><dd id="insSpeed">–</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <section>
+        <h2><span class="no">01</span>粒子法とは何か</h2>
+        <p>
+          流体シミュレーションの古典的な方法は、空間を格子（グリッド）に区切り、各セルの中の速度や圧力を計算する
+          <strong>格子法（オイラー的）</strong>です。これに対して<strong>粒子法（ラグランジュ的）</strong>は、
+          流体そのものを多数の粒子の集まりとして表し、粒子が「質量・速度・密度などの情報を持って移動する」ことで流れを表現します。
+        </p>
+        <p>
+          最大の特徴は、<strong>水面（自由表面）を特別な処理なしに表現できる</strong>ことです。
+          粒子がある場所が水で、ない場所が空気――表面は粒子の分布から自然に決まります。
+          しぶきが飛び散ったり、水が分裂・合体したりする現象も、粒子の移動としてそのまま追えます。
+          代わりに、粒子同士の相互作用を毎ステップ計算する必要があるため、近傍探索の工夫が欠かせません。
+        </p>
+        <table class="cmp">
+          <thead><tr><th></th><th>格子法（オイラー的）</th><th>粒子法（ラグランジュ的）</th></tr></thead>
+          <tbody>
+            <tr><th>表現</th><td>空間を固定したセルに分割し、セルの値を更新する</td><td>粒子が物理量を持って空間を移動する</td></tr>
+            <tr><th>移流</th><td>数値拡散でシャープな界面がぼけやすい</td><td>粒子が運ぶので拡散しない</td></tr>
+            <tr><th>自由表面</th><td>界面追跡（VOF、レベルセット等）が別途必要</td><td>粒子の分布そのものが表面になる</td></tr>
+            <tr><th>質量保存</th><td>手法により誤差が出る</td><td>粒子の質量は不変なので厳密に保存される</td></tr>
+            <tr><th>弱点</th><td>大変形・飛散の扱いが苦手</td><td>圧力のノイズ、近傍探索のコスト、境界条件の難しさ</td></tr>
+          </tbody>
+        </table>
+        <p>
+          粒子法の代表的な手法が、このデモで使う <strong>SPH</strong> と、日本で開発され工学分野で広く使われる
+          <strong>MPS（Moving Particle Semi-implicit）法</strong>です。両者の違いは第5節で比べます。
+        </p>
+      </section>
+
+      <section>
+        <h2><span class="no">02</span>SPHの考え方：カーネル近似</h2>
+        <p>
+          SPHはもともと天体物理学の分野で生まれた手法です（Lucy、Gingold &amp; Monaghan、1977年）。
+          核となるアイデアは、<strong>任意の物理量を、周囲の粒子の値の「重み付き平均」で近似する</strong>ことです。
+          重みを決める関数が<strong>カーネル関数 W</strong> で、距離が近い粒子ほど大きな重みを持ち、
+          <strong>影響半径 h</strong> の外側では重みが 0 になります。
+        </p>
+        <div class="formula">
+          <span class="var">A</span>(<span class="var"><b>r</b></span>) ≈ Σ<sub>j</sub>
+          <span class="var">m<sub>j</sub></span> ·
+          <span class="var">A<sub>j</sub></span> / <span class="var">ρ<sub>j</sub></span> ·
+          <span class="var">W</span>(<span class="var"><b>r</b></span> − <span class="var"><b>r</b><sub>j</sub></span>, <span class="var">h</span>)
+        </div>
+        <p>
+          つまり各粒子は「点」ではなく、半径 h の範囲にぼんやり広がった存在として扱われます。
+          この近似の便利なところは、<strong>勾配やラプラシアンといった微分も、カーネル関数の微分に置き換えて計算できる</strong>ことです。
+          流体の方程式に現れる「圧力勾配」や「粘性項（速度のラプラシアン）」を、格子なしで粒子だけから評価できます。
+          用途に応じてカーネルを使い分けます。
+        </p>
+        <div class="figrow">
+          <figure>
+            <h4>このデモで使う3つのカーネル関数</h4>
+            <canvas id="kernelChart" aria-label="カーネル関数のグラフ"></canvas>
+            <div class="klegend">
+              <span style="--c:#2f7fd1">Poly6（密度）</span>
+              <span style="--c:#e07b39">Spiky の勾配（圧力）</span>
+              <span style="--c:#2e9e6b">Viscosity のラプラシアン（粘性）</span>
+            </div>
+            <figcaption>
+              横軸は粒子間距離 r（0〜h）、縦軸は最大値を1に正規化した値。
+              圧力用の Spiky カーネルは中心付近で勾配が急で、粒子が重なりすぎたときの反発が強くなります。
+              密度用の Poly6 は中心で勾配が0のため、圧力計算に使うと粒子が団子状に固まる問題が起きやすく、用途で使い分けます。
+            </figcaption>
+          </figure>
+          <figure>
+            <h4>影響半径 h と近傍粒子</h4>
+            <svg viewBox="0 0 300 190" width="100%" role="img" aria-label="影響半径と近傍粒子の図">
+              <circle cx="150" cy="95" r="72" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="5 4" />
+              <g fill="var(--accent)" opacity="0.85">
+                <circle cx="118" cy="70" r="5" /><circle cx="182" cy="66" r="5" />
+                <circle cx="196" cy="112" r="5" /><circle cx="128" cy="128" r="5" />
+                <circle cx="168" cy="140" r="5" /><circle cx="104" cy="104" r="5" />
+              </g>
+              <g fill="var(--muted)" opacity="0.55">
+                <circle cx="52" cy="40" r="5" /><circle cx="252" cy="36" r="5" />
+                <circle cx="262" cy="150" r="5" /><circle cx="38" cy="158" r="5" />
+                <circle cx="150" cy="14" r="5" />
+              </g>
+              <circle cx="150" cy="95" r="7" fill="var(--warn)" />
+              <line x1="150" y1="95" x2="222" y2="95" stroke="var(--accent)" stroke-width="1.4" />
+              <text x="180" y="86" font-size="14" fill="var(--ink)" font-style="italic">h</text>
+            </svg>
+            <figcaption>
+              各粒子の計算に必要なのは半径 h 以内の粒子だけです。このデモでは空間をセルに区切る
+              空間ハッシュで近傍を高速に探しています。「粒子を調べる」を押すと、実際のシミュレーションで
+              この円と近傍粒子を確認できます。
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section>
+        <h2><span class="no">03</span>1ステップの計算の流れ</h2>
+        <p>
+          このデモは1フレームに3回のサブステップを実行し、各サブステップで次の5段階を全粒子について計算しています。
+          水の動きは、見た目の演出ではなく、この計算の積み重ねそのものです。
+        </p>
+        <ol class="steps">
+          <li>
+            <h4>近傍探索</h4>
+            <p>
+              空間ハッシュで各粒子の周囲 h 以内にある粒子（近傍粒子）のリストを作ります。
+              全組み合わせを調べると粒子数 N の2乗に比例して重くなるため、この工夫で計算量をほぼ N に比例する量まで抑えます。
+            </p>
+          </li>
+          <li>
+            <h4>密度の計算</h4>
+            <div class="formula"><span class="var">ρ<sub>i</sub></span> = Σ<sub>j</sub> <span class="var">m<sub>j</sub></span> · <span class="var">W</span><sub>poly6</sub>(<span class="var">r<sub>ij</sub></span>, <span class="var">h</span>)</div>
+            <p>
+              近傍粒子が密集しているほど密度は高くなります。静止状態の格子配置で得られる密度を
+              <strong>静止密度 ρ₀</strong> とし、圧縮・膨張の基準にします。
+            </p>
+          </li>
+          <li>
+            <h4>圧力の計算（状態方程式）</h4>
+            <div class="formula"><span class="var">p<sub>i</sub></span> = <span class="var">k</span> ( <span class="var">ρ<sub>i</sub></span> − <span class="var">ρ</span><sub>0</sub> )</div>
+            <p>
+              密度が静止密度を超えた分だけ圧力が生まれます。水を「ほぼ圧縮できない」ものとして扱うための
+              単純なバネのような式で、係数 k がスライダーの「圧力の硬さ」です。
+              このように圧力を密度から直接求める流派は<strong>弱圧縮性SPH（WCSPH）</strong>と呼ばれます。
+            </p>
+          </li>
+          <li>
+            <h4>力を集める</h4>
+            <div class="formula"><span class="var"><b>f</b></span><sub>圧力</sub> = − Σ<sub>j</sub> <span class="var">m<sub>j</sub></span> ( <span class="var">p<sub>i</sub></span>/<span class="var">ρ<sub>i</sub></span>² + <span class="var">p<sub>j</sub></span>/<span class="var">ρ<sub>j</sub></span>² ) ∇<span class="var">W</span><sub>spiky</sub></div>
+            <div class="formula"><span class="var"><b>f</b></span><sub>粘性</sub> = <span class="var">μ</span> Σ<sub>j</sub> <span class="var">m<sub>j</sub></span> ( <span class="var"><b>v</b><sub>j</sub></span> − <span class="var"><b>v</b><sub>i</sub></span> ) / <span class="var">ρ<sub>j</sub></span> · ∇²<span class="var">W</span><sub>viscosity</sub></div>
+            <p>
+              圧力は「密度の高い方から低い方へ」粒子を押し出す力として働きます。式が i と j に対称な形になっているのは、
+              作用・反作用を満たして運動量を保存するためです。粘性は近傍との速度差をならす力で、
+              これに重力（と、ドラッグしたときのポインタからの力）を加えたものが粒子の加速度になります。
+            </p>
+          </li>
+          <li>
+            <h4>時間積分と境界処理</h4>
+            <p>
+              加速度から速度、速度から位置を更新します（シンプレクティック・オイラー法）。
+              壁を越えた粒子は内側に戻し、速度を反転・減衰させます。
+              時間刻み Δt は、圧力の波（音速に相当）が1ステップで h を越えて伝わらないよう小さく取る必要があり、
+              これがサブステップを入れる理由です。
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <section>
+        <h2><span class="no">04</span>パラメータを変えると何が起きるか</h2>
+        <p>上のスライダーは、解説に出てきた式の係数そのものです。次の実験を試すと、各項の役割が体感できます。</p>
+        <ul class="try">
+          <li><strong>粘性 μ を最大に</strong> ― 表面がなかなか崩れず、蜂蜜や水飴のようにねっとり流れます。粘性項が速度差を強く均すためです。</li>
+          <li><strong>圧力の硬さ k を最小に</strong> ― 落下した水が大きく潰れて圧縮されます。状態方程式が柔らかいと「水」ではなく気体に近づきます。</li>
+          <li><strong>重力を 0 にしてかき混ぜる</strong> ― 水が塊のまま漂い、表面張力のない液体の振る舞いが見えます（このデモでは表面張力は省略しています）。</li>
+          <li><strong>色分けを「圧力」にしてダムを崩す</strong> ― 水底ほど圧力が高く、静水圧の分布が色で確認できます。</li>
+          <li><strong>「粒子を調べる」で水底の粒子を調べる</strong> ― 近傍粒子が多く、ρ/ρ₀ が1を超えているはずです。逆に水面の粒子は近傍が少なく密度が低く出ます（表面付近で密度が過小評価されるのはSPHの既知の性質です）。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2><span class="no">05</span>もう一つの粒子法：MPS法</h2>
+        <p>
+          MPS法は越塚誠一らによって開発された手法で、SPHと同じく粒子で流体を表しますが、圧力の扱いが大きく異なります。
+          SPHが密度から圧力を直接計算する（陽的）のに対し、MPSは<strong>圧力ポアソン方程式を解いて（陰的）</strong>、
+          「粒子の数密度が一定になる」という非圧縮条件を強く満たします。
+        </p>
+        <table class="cmp">
+          <thead><tr><th></th><th>SPH（このデモ）</th><th>MPS</th></tr></thead>
+          <tbody>
+            <tr><th>密度の測り方</th><td>カーネル関数の重み付き和（質量密度 ρ）</td><td>影響範囲内の粒子の数から求める粒子数密度 n</td></tr>
+            <tr><th>圧力</th><td>状態方程式 p = k(ρ − ρ₀) で陽的に計算</td><td>圧力ポアソン方程式を連立一次方程式として解く</td></tr>
+            <tr><th>非圧縮性</th><td>弱圧縮性：わずかに圧縮を許す代わりに高速</td><td>強く満たす：体積変化が小さい</td></tr>
+            <tr><th>1ステップの計算</th><td>近傍計算のみで軽い</td><td>大規模な連立方程式を解くため重い</td></tr>
+            <tr><th>主な用途</th><td>映画・ゲームなどのCG、リアルタイム用途</td><td>船舶・ダム・原子力などの工学シミュレーション</td></tr>
+          </tbody>
+        </table>
+        <p>
+          どちらが優れているというより、目的で使い分けます。見た目の説得力と速さが要るCGではSPH系、
+          体積保存の厳密さが要る工学解析ではMPS系が選ばれることが多い、というのが大まかな傾向です。
+          近年は両者の長所を組み合わせたり、位置ベースで安定化させたりする発展手法（DFSPH、PBFなど）も盛んに研究されています。
+        </p>
+      </section>
+
+      <section>
+        <h2><span class="no">06</span>粒子法の弱点と、使われている場所</h2>
+        <h3>弱点</h3>
+        <p>
+          <strong>圧力のノイズ</strong>：粒子配置の乱れがそのまま密度・圧力の揺らぎになり、水面がざわつく原因になります。
+          <strong>計算コスト</strong>：3次元で細部まで解像しようとすると粒子数が爆発的に増えます。
+          <strong>境界条件</strong>：壁や固体との相互作用を粒子だけで表すのが難しく、このデモでも壁は単純な押し戻しで処理しています。
+          また、圧力が負になる領域では粒子が不自然にくっつく「引張不安定性」も知られています（このデモでは負の圧力を0に丸めて回避しています）。
+        </p>
+        <h3>使われている場所</h3>
+        <p>
+          映画やゲームの水・炎・煙の表現では、粒子ベースの考え方が広く使われています（大規模なものは格子法と組み合わせたハイブリッドが主流です）。
+          工学ではMPS法などが、ダムの決壊、船舶の波浪中挙動、津波の遡上といった自由表面の激しい現象の解析に使われてきました。
+          「まず粒子で荒く解いてから格子で細部を足す」といった組み合わせも含め、粒子法は今も発展を続けている分野です。
+        </p>
+      </section>
+
+      <dl class="spec">
+        <div><dt>このデモの実装</dt><dd>2次元 WCSPH（Müller et al. 2003 の定式化）。カーネルは Poly6 / Spiky / Viscosity、影響半径 h = 2.3（粒子間隔 1.02 に対して）、静止密度 ρ₀ は静止格子配置の密度から算出。</dd></div>
+        <div><dt>時間積分</dt><dd>シンプレクティック・オイラー法、1フレーム3サブステップ（Δt ≈ 1/180 秒）。近傍探索は空間ハッシュ。</dd></div>
+        <div><dt>省略したもの</dt><dd>表面張力、壁の境界粒子、3次元化。負の圧力は引張不安定性回避のため0にクランプ。</dd></div>
+        <div><dt>参考文献</dt><dd>Müller, Charypar, Gross, “Particle-Based Fluid Simulation for Interactive Applications”, SCA 2003／越塚誠一『粒子法』（丸善）／Monaghan, “Smoothed Particle Hydrodynamics”, Rep. Prog. Phys. 2005</dd></div>
+      </dl>
+    </div>
+
+    <script>
+      'use strict';
+      // ================= SPH simulation (WCSPH, Müller et al. 2003) =================
+      var WORLD_W = 90, WORLD_H = 54;
+      var MAXN = 1600;
+      var P = {
+        h: 2.3, mass: 1.0, spacing: 1.02,
+        gasK: 2000, viscosity: 1.2, gravity: 32
+      };
+      P.h2 = P.h * P.h;
+      var POLY6 = 315 / (64 * Math.PI * Math.pow(P.h, 9));
+      var SPIKY = 45 / (Math.PI * Math.pow(P.h, 6));
+      var VISC_LAP = 45 / (Math.PI * Math.pow(P.h, 6));
+
+      function latticeDensity() {
+        var s = 0, sp = P.spacing, n = Math.ceil(P.h / sp), ix, iy, dx, dy, r2, t;
+        for (ix = -n; ix <= n; ix++) for (iy = -n; iy <= n; iy++) {
+          dx = ix * sp; dy = iy * sp; r2 = dx * dx + dy * dy;
+          if (r2 < P.h2) { t = P.h2 - r2; s += POLY6 * t * t * t; }
+        }
+        return s * P.mass;
+      }
+      P.restDensity = latticeDensity();
+
+      var px = new Float64Array(MAXN), py = new Float64Array(MAXN);
+      var vx = new Float64Array(MAXN), vy = new Float64Array(MAXN);
+      var rho = new Float64Array(MAXN), prs = new Float64Array(MAXN);
+      var ax = new Float64Array(MAXN), ay = new Float64Array(MAXN);
+      var N = 0, targetN = 900;
+
+      var cell = P.h;
+      var gw = Math.ceil(WORLD_W / cell) + 2, gh = Math.ceil(WORLD_H / cell) + 2;
+      var grid = new Int32Array(gw * gh), nxt = new Int32Array(MAXN);
+      function buildGrid() {
+        var i, cx, cy, c;
+        grid.fill(-1);
+        for (i = 0; i < N; i++) {
+          cx = ((px[i] / cell) | 0) + 1; cy = ((py[i] / cell) | 0) + 1;
+          if (cx < 0) cx = 0; else if (cx >= gw) cx = gw - 1;
+          if (cy < 0) cy = 0; else if (cy >= gh) cy = gh - 1;
+          c = cy * gw + cx;
+          nxt[i] = grid[c]; grid[c] = i;
+        }
+      }
+
+      function stepPhysics(dt) {
+        buildGrid();
+        var h = P.h, h2 = P.h2, i, j, gx, gy, cx, cy;
+        var xi, yi, dx, dy, r2, t;
+        // density & pressure
+        for (i = 0; i < N; i++) {
+          xi = px[i]; yi = py[i];
+          cx = ((xi / cell) | 0) + 1; cy = ((yi / cell) | 0) + 1;
+          var d = 0;
+          for (gy = cy - 1; gy <= cy + 1; gy++) {
+            if (gy < 0 || gy >= gh) continue;
+            for (gx = cx - 1; gx <= cx + 1; gx++) {
+              if (gx < 0 || gx >= gw) continue;
+              j = grid[gy * gw + gx];
+              while (j !== -1) {
+                dx = xi - px[j]; dy = yi - py[j]; r2 = dx * dx + dy * dy;
+                if (r2 < h2) { t = h2 - r2; d += POLY6 * t * t * t; }
+                j = nxt[j];
+              }
+            }
+          }
+          rho[i] = d * P.mass;
+          var p = P.gasK * (rho[i] - P.restDensity);
+          prs[i] = p > 0 ? p : 0;
+        }
+        // forces
+        for (i = 0; i < N; i++) {
+          xi = px[i]; yi = py[i];
+          var vxi = vx[i], vyi = vy[i], ri = rho[i], pi = prs[i], invRi2 = 1 / (ri * ri);
+          cx = ((xi / cell) | 0) + 1; cy = ((yi / cell) | 0) + 1;
+          var axi = 0, ayi = P.gravity;
+          for (gy = cy - 1; gy <= cy + 1; gy++) {
+            if (gy < 0 || gy >= gh) continue;
+            for (gx = cx - 1; gx <= cx + 1; gx++) {
+              if (gx < 0 || gx >= gw) continue;
+              j = grid[gy * gw + gx];
+              while (j !== -1) {
+                if (j !== i) {
+                  dx = xi - px[j]; dy = yi - py[j]; r2 = dx * dx + dy * dy;
+                  if (r2 < h2 && r2 > 1e-12) {
+                    var r = Math.sqrt(r2), hr = h - r, rj = rho[j];
+                    var ps = P.mass * (pi * invRi2 + prs[j] / (rj * rj)) * (SPIKY * hr * hr / r);
+                    axi += ps * dx; ayi += ps * dy;
+                    var vs = P.viscosity * P.mass / rj * (VISC_LAP * hr);
+                    axi += vs * (vx[j] - vxi); ayi += vs * (vy[j] - vyi);
+                  }
+                }
+                j = nxt[j];
+              }
+            }
+          }
+          ax[i] = axi; ay[i] = ayi;
+        }
+        // integrate + boundaries
+        var pr = P.spacing * 0.5;
+        for (i = 0; i < N; i++) {
+          vx[i] += ax[i] * dt; vy[i] += ay[i] * dt;
+          var sp2 = vx[i] * vx[i] + vy[i] * vy[i], MAXV = 120;
+          if (sp2 > MAXV * MAXV) { var s = MAXV / Math.sqrt(sp2); vx[i] *= s; vy[i] *= s; }
+          px[i] += vx[i] * dt; py[i] += vy[i] * dt;
+          if (px[i] < pr) { px[i] = pr; vx[i] *= -0.4; }
+          else if (px[i] > WORLD_W - pr) { px[i] = WORLD_W - pr; vx[i] *= -0.4; }
+          if (py[i] < pr) { py[i] = pr; vy[i] *= -0.4; }
+          else if (py[i] > WORLD_H - pr) { py[i] = WORLD_H - pr; vy[i] *= -0.4; }
+        }
+      }
+
+      function resetDam() {
+        N = 0;
+        var cols = 33, rows = Math.ceil(targetN / cols), c, r;
+        for (r = 0; r < rows && N < targetN; r++) {
+          for (c = 0; c < cols && N < targetN; c++) {
+            px[N] = 3 + c * P.spacing + (r % 2 ? P.spacing * 0.5 : 0);
+            py[N] = WORLD_H - P.spacing * 0.6 - r * P.spacing;
+            vx[N] = 0; vy[N] = 0; N++;
+          }
+        }
+      }
+
+      // ================= Rendering & interaction =================
+      var canvas = document.getElementById('sim');
+      var ctx = canvas.getContext('2d');
+      var scale = 10, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      function resize() {
+        var w = canvas.clientWidth, hgt = canvas.clientHeight;
+        if (!w) return;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(hgt * dpr);
+        scale = canvas.width / WORLD_W;
+      }
+      new ResizeObserver(resize).observe(canvas);
+
+      var RAMP = [[29,111,209],[26,178,201],[46,204,113],[241,196,15],[231,76,60]];
+      function ramp(t) {
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+        var f = t * (RAMP.length - 1), k = Math.min(f | 0, RAMP.length - 2), u = f - k;
+        var a = RAMP[k], b = RAMP[k + 1];
+        return 'rgb(' + ((a[0] + (b[0] - a[0]) * u) | 0) + ',' + ((a[1] + (b[1] - a[1]) * u) | 0) + ',' + ((a[2] + (b[2] - a[2]) * u) | 0) + ')';
+      }
+      function particleColor(i) {
+        var sp = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i]);
+        if (colorMode === 'pressure') return ramp((rho[i] / P.restDensity - 1) / 0.35);
+        if (colorMode === 'density') return ramp((rho[i] / P.restDensity - 0.72) / 0.62);
+        if (colorMode === 'speed') return ramp(sp / 45);
+        var t = sp / 55; if (t > 1) t = 1;
+        var r = (26 + (143 - 26) * t) | 0, g = (111 + (208 - 111) * t) | 0, b = (212 + (255 - 212) * t) | 0;
+        return 'rgb(' + r + ',' + g + ',' + b + ')';
+      }
+
+      var colorMode = 'normal';
+      var inspectOn = false, inspectIdx = -1;
+      var pointer = { x: 0, y: 0, px: 0, py: 0, down: false, inside: false, vx: 0, vy: 0, lastT: 0 };
+
+      function toWorld(e) {
+        var rect = canvas.getBoundingClientRect();
+        return {
+          x: (e.clientX - rect.left) / rect.width * WORLD_W,
+          y: (e.clientY - rect.top) / rect.height * WORLD_H
+        };
+      }
+      canvas.addEventListener('pointerdown', function (e) {
+        var w = toWorld(e);
+        pointer.x = pointer.px = w.x; pointer.y = pointer.py = w.y;
+        pointer.down = true; pointer.inside = true; pointer.vx = 0; pointer.vy = 0;
+        pointer.lastT = performance.now();
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', function (e) {
+        var w = toWorld(e), now = performance.now();
+        var dt = Math.max((now - pointer.lastT) / 1000, 0.001);
+        pointer.px = pointer.x; pointer.py = pointer.y;
+        pointer.x = w.x; pointer.y = w.y; pointer.inside = true;
+        var nvx = (w.x - pointer.px) / dt, nvy = (w.y - pointer.py) / dt;
+        var m = Math.sqrt(nvx * nvx + nvy * nvy), MAXPV = 110;
+        if (m > MAXPV) { nvx *= MAXPV / m; nvy *= MAXPV / m; }
+        pointer.vx = pointer.vx * 0.5 + nvx * 0.5;
+        pointer.vy = pointer.vy * 0.5 + nvy * 0.5;
+        pointer.lastT = now;
+      });
+      function pointerEnd() { pointer.down = false; pointer.vx = 0; pointer.vy = 0; }
+      canvas.addEventListener('pointerup', pointerEnd);
+      canvas.addEventListener('pointercancel', pointerEnd);
+      canvas.addEventListener('pointerleave', function () { pointer.inside = false; pointerEnd(); });
+
+      function stir() {
+        if (!pointer.down || inspectOn) return;
+        var R = 7, R2 = R * R, i, dx, dy, r2, wgt;
+        for (i = 0; i < N; i++) {
+          dx = px[i] - pointer.x; dy = py[i] - pointer.y; r2 = dx * dx + dy * dy;
+          if (r2 < R2) {
+            wgt = 1 - Math.sqrt(r2) / R; wgt *= wgt;
+            vx[i] += (pointer.vx - vx[i]) * wgt * 0.35;
+            vy[i] += (pointer.vy - vy[i]) * wgt * 0.35;
+          }
+        }
+      }
+
+      var pouring = false, pourAcc = 0;
+      function pour(dt) {
+        if (!pouring) return;
+        pourAcc += dt * 260;
+        while (pourAcc >= 1) {
+          pourAcc -= 1;
+          if (N >= MAXN) break;
+          px[N] = WORLD_W / 2 + (Math.random() - 0.5) * 2.4;
+          py[N] = 1.2 + Math.random() * 0.8;
+          vx[N] = (Math.random() - 0.5) * 2; vy[N] = 10;
+          N++;
+        }
+        if (targetN < N) targetN = N;
+      }
+      function adjustCount(dt) {
+        // grow toward targetN by pouring at the top; shrink by removing top-filled tail particles
+        if (N < targetN) {
+          var add = Math.min(targetN - N, Math.ceil(dt * 300));
+          for (var k = 0; k < add && N < MAXN; k++) {
+            px[N] = WORLD_W / 2 + (Math.random() - 0.5) * 16;
+            py[N] = 1 + Math.random() * 1.5;
+            vx[N] = 0; vy[N] = 6; N++;
+          }
+        } else if (N > targetN) {
+          N = Math.max(targetN, N - Math.ceil(dt * 300));
+        }
+      }
+
+      function draw() {
+        var W = canvas.width, H = canvas.height;
+        ctx.clearRect(0, 0, W, H);
+        // walls
+        ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--wall');
+        ctx.lineWidth = Math.max(2, dpr * 1.6);
+        ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, W - ctx.lineWidth, H - ctx.lineWidth);
+        var pr = P.spacing * 0.52 * scale, i;
+        // inspect highlights under particles
+        var nb = null;
+        if (inspectOn && inspectIdx >= 0) {
+          nb = neighborList(inspectIdx);
+          ctx.beginPath();
+          ctx.arc(px[inspectIdx] * scale, py[inspectIdx] * scale, P.h * scale, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255,140,0,0.9)';
+          ctx.lineWidth = Math.max(1.4, dpr);
+          ctx.setLineDash([6 * dpr, 4 * dpr]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        for (i = 0; i < N; i++) {
+          ctx.beginPath();
+          ctx.arc(px[i] * scale, py[i] * scale, pr, 0, Math.PI * 2);
+          ctx.fillStyle = particleColor(i);
+          ctx.fill();
+        }
+        if (inspectOn && inspectIdx >= 0 && nb) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+          ctx.lineWidth = Math.max(1.2, dpr);
+          for (i = 0; i < nb.length; i++) {
+            ctx.beginPath();
+            ctx.arc(px[nb[i]] * scale, py[nb[i]] * scale, pr + 1.2 * dpr, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.arc(px[inspectIdx] * scale, py[inspectIdx] * scale, pr + 2.2 * dpr, 0, Math.PI * 2);
+          ctx.strokeStyle = '#ff8c00';
+          ctx.lineWidth = Math.max(1.8, dpr * 1.4);
+          ctx.stroke();
+        }
+        if (pouring) {
+          ctx.fillStyle = 'rgba(255,255,255,0.75)';
+          var nw = 3.4 * scale;
+          ctx.fillRect((WORLD_W / 2) * scale - nw / 2, 0, nw, 1.1 * scale);
+        }
+      }
+
+      function neighborList(i) {
+        var out = [], cx = ((px[i] / cell) | 0) + 1, cy = ((py[i] / cell) | 0) + 1, gx, gy, j, dx, dy;
+        for (gy = cy - 1; gy <= cy + 1; gy++) {
+          if (gy < 0 || gy >= gh) continue;
+          for (gx = cx - 1; gx <= cx + 1; gx++) {
+            if (gx < 0 || gx >= gw) continue;
+            j = grid[gy * gw + gx];
+            while (j !== -1) {
+              if (j !== i) {
+                dx = px[i] - px[j]; dy = py[i] - py[j];
+                if (dx * dx + dy * dy < P.h2) out.push(j);
+              }
+              j = nxt[j];
+            }
+          }
+        }
+        return out;
+      }
+
+      // ================= UI wiring =================
+      var paused = false;
+      var statN = document.getElementById('statN'), statFps = document.getElementById('statFps'),
+          statMs = document.getElementById('statMs'), statState = document.getElementById('statState');
+      var btnPause = document.getElementById('btnPause');
+      btnPause.addEventListener('click', function () {
+        paused = !paused;
+        btnPause.textContent = paused ? '再開' : '一時停止';
+        statState.textContent = paused ? '停止中' : '実行中';
+      });
+      document.getElementById('btnStep').addEventListener('click', function () {
+        if (!paused) { paused = true; btnPause.textContent = '再開'; statState.textContent = '停止中'; }
+        var k; for (k = 0; k < 3; k++) stepPhysics(1 / 180);
+        buildGrid(); draw(); updateInspect();
+      });
+      document.getElementById('btnReset').addEventListener('click', function () { resetDam(); });
+      var btnPour = document.getElementById('btnPour');
+      btnPour.addEventListener('click', function () {
+        pouring = !pouring;
+        btnPour.setAttribute('aria-pressed', pouring ? 'true' : 'false');
+        btnPour.textContent = pouring ? '注ぐのを止める' : '水を注ぐ';
+      });
+      var btnInspect = document.getElementById('btnInspect');
+      var inspectBox = document.getElementById('inspectBox');
+      var tankHint = document.getElementById('tankHint');
+      btnInspect.addEventListener('click', function () {
+        inspectOn = !inspectOn;
+        btnInspect.setAttribute('aria-pressed', inspectOn ? 'true' : 'false');
+        inspectBox.hidden = !inspectOn;
+        tankHint.textContent = inspectOn ? 'ポインタを置く＝粒子を調べる' : 'ドラッグ＝かき混ぜる';
+        if (!inspectOn) inspectIdx = -1;
+      });
+
+      var legend = document.getElementById('legend');
+      var legendLo = document.getElementById('legendLo'), legendHi = document.getElementById('legendHi');
+      var modeLabels = {
+        pressure: ['圧力 低（ρ ≈ ρ₀）', '圧力 高（圧縮）'],
+        density: ['密度 低（表面・飛沫）', '密度 高（水底）'],
+        speed: ['速さ 0', '速さ 大']
+      };
+      document.querySelectorAll('.seg button').forEach(function (b) {
+        b.addEventListener('click', function () {
+          document.querySelectorAll('.seg button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
+          b.setAttribute('aria-pressed', 'true');
+          colorMode = b.getAttribute('data-mode');
+          if (colorMode === 'normal') { legend.classList.remove('show'); }
+          else {
+            legend.classList.add('show');
+            legendLo.textContent = modeLabels[colorMode][0];
+            legendHi.textContent = modeLabels[colorMode][1];
+          }
+        });
+      });
+
+      function bindRange(id, outId, fmt, apply) {
+        var el = document.getElementById(id), out = document.getElementById(outId);
+        function sync() { var v = parseFloat(el.value); out.textContent = fmt(v); apply(v); }
+        el.addEventListener('input', sync); sync();
+      }
+      bindRange('rngGravity', 'outGravity', function (v) { return v.toFixed(0); }, function (v) { P.gravity = v; });
+      bindRange('rngGas', 'outGas', function (v) { return v.toFixed(0); }, function (v) { P.gasK = v; });
+      bindRange('rngVisc', 'outVisc', function (v) { return v.toFixed(2); }, function (v) { P.viscosity = v; });
+      bindRange('rngCount', 'outCount', function (v) { return v.toFixed(0); }, function (v) { targetN = v | 0; });
+
+      var insN = document.getElementById('insNeighbors'), insRho = document.getElementById('insRho'),
+          insRatio = document.getElementById('insRhoRatio'), insP = document.getElementById('insPressure'),
+          insV = document.getElementById('insSpeed');
+      function updateInspect() {
+        if (!inspectOn || !pointer.inside || N === 0) { inspectIdx = -1; return; }
+        var best = -1, bd = 1e9, i, dx, dy, d2;
+        for (i = 0; i < N; i++) {
+          dx = px[i] - pointer.x; dy = py[i] - pointer.y; d2 = dx * dx + dy * dy;
+          if (d2 < bd) { bd = d2; best = i; }
+        }
+        inspectIdx = best;
+        if (best < 0) return;
+        var nb = neighborList(best);
+        insN.textContent = nb.length + ' 個';
+        insRho.textContent = rho[best].toFixed(3);
+        insRatio.textContent = (rho[best] / P.restDensity).toFixed(3);
+        insP.textContent = prs[best].toFixed(1);
+        insV.textContent = Math.sqrt(vx[best] * vx[best] + vy[best] * vy[best]).toFixed(1);
+      }
+
+      // ================= Main loop =================
+      var lastT = performance.now(), fpsEMA = 60, msEMA = 0, statTimer = 0;
+      function frame(now) {
+        requestAnimationFrame(frame);
+        var frameDt = (now - lastT) / 1000;
+        lastT = now;
+        if (frameDt > 0.25) frameDt = 0.25;
+        if (frameDt > 0) fpsEMA = fpsEMA * 0.95 + (1 / Math.max(frameDt, 1e-4)) * 0.05;
+        if (!paused) {
+          var t0 = performance.now();
+          var dt = Math.min(frameDt, 1 / 30), sub = 3, sdt = dt / sub, k;
+          stir();
+          pour(dt);
+          adjustCount(dt);
+          for (k = 0; k < sub; k++) stepPhysics(sdt);
+          buildGrid();
+          msEMA = msEMA * 0.9 + (performance.now() - t0) * 0.1;
+        }
+        draw();
+        updateInspect();
+        statTimer += frameDt;
+        if (statTimer > 0.25) {
+          statTimer = 0;
+          statN.textContent = N;
+          statFps.textContent = fpsEMA.toFixed(0);
+          statMs.textContent = msEMA.toFixed(1);
+        }
+      }
+
+      // ================= Kernel chart =================
+      function drawKernelChart() {
+        var c = document.getElementById('kernelChart');
+        var w = c.clientWidth, hgt = c.clientHeight;
+        if (!w) return;
+        var d = Math.min(window.devicePixelRatio || 1, 2);
+        c.width = Math.round(w * d); c.height = Math.round(hgt * d);
+        var g = c.getContext('2d');
+        g.scale(d, d);
+        var cs = getComputedStyle(document.documentElement);
+        var ink = cs.getPropertyValue('--ink'), muted = cs.getPropertyValue('--muted'), line = cs.getPropertyValue('--line');
+        var padL = 30, padR = 8, padT = 10, padB = 22;
+        var iw = w - padL - padR, ih = hgt - padT - padB;
+        g.strokeStyle = line; g.fillStyle = muted; g.lineWidth = 1;
+        g.font = '11px "IBM Plex Mono", monospace';
+        var gy;
+        for (gy = 0; gy <= 2; gy++) {
+          var yy = padT + ih - ih * gy / 2;
+          g.beginPath(); g.moveTo(padL, yy); g.lineTo(padL + iw, yy); g.stroke();
+          g.fillText((gy / 2).toFixed(1), 2, yy + 4);
+        }
+        var gx;
+        for (gx = 0; gx <= 2; gx++) {
+          var xx = padL + iw * gx / 2;
+          g.fillText(gx === 2 ? 'r=h' : (gx / 2).toFixed(1), xx - (gx === 2 ? 14 : 3), hgt - 6);
+        }
+        function curve(fn, color) {
+          g.strokeStyle = color; g.lineWidth = 2.2; g.beginPath();
+          var s;
+          for (s = 0; s <= 60; s++) {
+            var r = s / 60 * P.h;
+            var x = padL + iw * s / 60, y = padT + ih - ih * fn(r);
+            if (s === 0) g.moveTo(x, y); else g.lineTo(x, y);
+          }
+          g.stroke();
+        }
+        var w0 = POLY6 * Math.pow(P.h2, 3);
+        curve(function (r) { var t = P.h2 - r * r; return POLY6 * t * t * t / w0; }, '#2f7fd1');
+        curve(function (r) { return Math.pow(P.h - r, 2) / (P.h * P.h); }, '#e07b39');
+        curve(function (r) { return (P.h - r) / P.h; }, '#2e9e6b');
+      }
+
+      resetDam();
+      resize();
+      drawKernelChart();
+      window.addEventListener('resize', drawKernelChart);
+      if (window.matchMedia) {
+        var mq = window.matchMedia('(prefers-color-scheme: dark)');
+        if (mq.addEventListener) mq.addEventListener('change', drawKernelChart);
+      }
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>

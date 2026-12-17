@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MuseSpace — スペース一覧</title>
-<meta name="description" content="Museで作成したインタラクティブな解説・デモのスペース集です。">
+<meta name="description" content="Museで作成したインタラクティブな解説・デモのスペース集です。グラフィックス、物理シミュレーション、地形生成のデモを厳選して掲載しています。">
 <style>
   :root { color-scheme: light dark; }
   * { box-sizing: border-box; }
@@ -47,18 +47,78 @@
 <body>
 <main>
   <h1>MuseSpace</h1>
-  <p class="lead">Museで作成したインタラクティブな解説・デモのスペース集です。カードを選ぶと、そのスペースが開きます。</p>
+  <p class="lead">Museで作成したインタラクティブな解説・デモのスペース集です。グラフィックス、物理シミュレーション、地形生成のデモを厳選して掲載しています。カードを選ぶと、そのスペースが開きます。</p>
 
   <div class="grid">
     <!-- 新しいスペースは、ここにカードを1枚追加してください。 -->
+    <a class="card" href="particle-water/">
+      <h2>粒子法の水 解説付きデモ</h2>
+      <p>2次元WCSPHで水をシミュレーションします。圧力・密度・粘性を変えて、粒子の振る舞いを確認できます。</p>
+      <div class="tags">
+        <span class="tag">流体シミュレーション</span>
+        <span class="tag">SPH</span>
+        <span class="tag">物理</span>
+      </div>
+    </a>
+
     <a class="card" href="cornell-box-raytracing/">
       <h2>コーネルボックス レイトレーシング</h2>
-      <p>C++によるコーネルボックスのパストレーシング解説とデモです。</p>
+      <p>C++によるコーネルボックスのパストレーシング解説とデモです。直接光サンプリングやコサイン分布を扱います。</p>
       <div class="tags">
         <span class="tag">レイトレーシング</span>
         <span class="tag">パストレーシング</span>
         <span class="tag">C++</span>
         <span class="tag">CG</span>
+      </div>
+    </a>
+
+    <a class="card" href="microfacet-shader/">
+      <h2>マイクロファセット・シェーダー</h2>
+      <p>Cook-Torrance GGXによる物理ベースシェーディングのデモです。粗さや金属度で質感が変わります。</p>
+      <div class="tags">
+        <span class="tag">シェーダー</span>
+        <span class="tag">BRDF</span>
+        <span class="tag">WebGL</span>
+      </div>
+    </a>
+
+    <a class="card" href="terrain-generation-trail/">
+      <h2>地形生成とトレイルのデモ</h2>
+      <p>高さマップで山地形を生成し、遺伝的アルゴリズムでトレイル候補を進化させる様子を確認できます。</p>
+      <div class="tags">
+        <span class="tag">地形生成</span>
+        <span class="tag">遺伝的アルゴリズム</span>
+        <span class="tag">ステージ</span>
+      </div>
+    </a>
+
+    <a class="card" href="streaming-lod/">
+      <h2>ストリーミングとLODのデモ</h2>
+      <p>オープンワールドのチャンク読み込み・破棄と、距離によるLOD切り替えを触って確認できます。</p>
+      <div class="tags">
+        <span class="tag">オープンワールド</span>
+        <span class="tag">LOD</span>
+        <span class="tag">ストリーミング</span>
+      </div>
+    </a>
+
+    <a class="card" href="sequential-impulse/">
+      <h2>逐次インパルス法デモ</h2>
+      <p>剛体シミュレーションの反復解法です。反復回数やウォームスタートで収束の様子が変わります。</p>
+      <div class="tags">
+        <span class="tag">物理エンジン</span>
+        <span class="tag">剛体</span>
+        <span class="tag">ダイナミクス</span>
+      </div>
+    </a>
+
+    <a class="card" href="2d-action/">
+      <h2>2Dアクションのデモ</h2>
+      <p>移動、ジャンプ、衝突判定のアルゴリズムを学ぶための、遊べる2Dアクションゲームのデモです。</p>
+      <div class="tags">
+        <span class="tag">ゲーム</span>
+        <span class="tag">衝突判定</span>
+        <span class="tag">アクション</span>
       </div>
     </a>
   </div>
