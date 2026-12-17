@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MuseSpace — スペース一覧</title>
+<meta name="description" content="Museで作成したインタラクティブな解説・デモのスペース集です。">
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
+    line-height: 1.7;
+    background: #101418;
+    color: #e8edf2;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 20px 64px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; letter-spacing: .02em; }
+  .lead { color: #aeb9c4; margin: 0 0 36px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .card {
+    display: block;
+    padding: 20px;
+    border: 1px solid #2a333d;
+    border-radius: 14px;
+    background: #171d24;
+    color: inherit;
+    text-decoration: none;
+    transition: border-color .15s ease, transform .15s ease;
+  }
+  .card:hover { border-color: #4da3ff; transform: translateY(-2px); }
+  .card h2 { font-size: 1.1rem; margin: 0 0 8px; }
+  .card p { margin: 0 0 12px; color: #aeb9c4; font-size: .92rem; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag {
+    font-size: .75rem;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid #33404d;
+    color: #c7d2dd;
+  }
+  footer { margin-top: 44px; color: #7d8a97; font-size: .85rem; }
+  footer a { color: #8fc1ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>MuseSpace</h1>
+  <p class="lead">Museで作成したインタラクティブな解説・デモのスペース集です。カードを選ぶと、そのスペースが開きます。</p>
+
+  <div class="grid">
+    <!-- 新しいスペースは、ここにカードを1枚追加してください。 -->
+    <a class="card" href="cornell-box-raytracing/">
+      <h2>コーネルボックス レイトレーシング</h2>
+      <p>C++によるコーネルボックスのパストレーシング解説とデモです。</p>
+      <div class="tags">
+        <span class="tag">レイトレーシング</span>
+        <span class="tag">パストレーシング</span>
+        <span class="tag">C++</span>
+        <span class="tag">CG</span>
+      </div>
+    </a>
+  </div>
+
+  <footer>
+    ソースコードは <a href="https://github.com/go656/MuseSpace">GitHubリポジトリ</a> で公開しています。
+  </footer>
+</main>
+</body>
+</html>
