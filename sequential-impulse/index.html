@@ -276,7 +276,7 @@
       <button class="btn" id="btn-order">処理順を入れ替える</button>
       <button class="btn warn" id="btn-reset1d">リセット</button>
     </div>
-    <p class="note" style="text-align:center;margin-top:12px">1反復目では A–B を解いた瞬間に B が動き出し、その B が C を押す分は「次の反復」まで伝わりません。何周かすると全玉が v = 1.00 で一緒に動く解（運動量保存 3 = 1+1+1）に収束します。処理順を入れ替えると途中の値は変わりますが、収束先は同じです — これが Gauss-Seidel 型反復の性質です。</p>
+    <p class="note" style="text-align:center;margin-top:12px">処理順が A–B → B–C のとき、1反復目で A–B を解いて B が動き出すと、直後の B–C でそのまま C へ伝わり、同じ反復の中で C も動き出します。ただし B–C を解くと B が減速して再び A より遅くなるため、A–B の再調整は次の反復になります。何周かすると全玉が v = 1.00 で一緒に動く解（運動量保存 3 = 1+1+1）に収束します。処理順を B–C → A–B に入れ替えると、1反復目では B–C に変化がなく C は次の反復まで動かないなど途中の値は変わりますが、収束先は同じです — これが Gauss-Seidel 型反復の性質です。</p>
   </div>
 </section>
 
