@@ -136,6 +136,8 @@
   .oned-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
   .iter-badge{text-align:center;font-family:"IBM Plex Mono",monospace;font-size:14px;margin-top:10px}
   .iter-badge b{color:var(--accent-ink);font-size:18px}
+  .assumption{background:var(--teal-soft);border-radius:10px;padding:12px 16px;margin:0 0 8px;font-size:14px;line-height:1.75}
+  .assumption b{color:var(--teal)}
 
   footer{margin-top:64px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--ink2)}
   @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}.vbar{transition:none}}
@@ -242,6 +244,7 @@
   <p>逐次インパルス法の心臓部は「<strong>1つの接触を解く → その結果を速度に即反映 → 次の接触へ</strong>」という処理です。接した3つの玉で見てみましょう。左の玉だけが速度3で動き、残りは静止して接しています。拘束は「玉同士はめり込まない（離れる方向の相対速度 ≥ 0）」だけです。</p>
 
   <div class="card oned-wrap">
+    <p class="assumption"><b>接触の仮定：</b>画面では見やすく離して描いていますが、計算上は <b>A–B</b> と <b>B–C</b> が最初からちょうど接している（中心間距離が半径の和と等しい）と仮定します。位置・半径・めり込み量は計算せず、衝突判定も省略して、「接している前提」で速度だけを解く1次元モデルです。右の玉が左の玉より遅くならないよう押し合いますが、離れようとするときに引っ張る力は働きません。</p>
     <div class="oned-stage" id="oned-stage">
       <div class="ball-cell">
         <div class="ball" style="background:#c2410c">玉 A</div>
