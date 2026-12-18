@@ -101,6 +101,11 @@
   .formula .f{font-family:"IBM Plex Mono",monospace;font-size:15.5px;white-space:nowrap;line-height:2}
   @media (max-width:640px){.formula .f{white-space:normal;word-break:break-word;font-size:14px}}
   .formula .cap{font-size:13px;color:var(--ink2);margin-top:6px;line-height:1.7}
+  .formula .flab{display:inline-block;min-width:4.4em;font-family:"IBM Plex Sans JP",sans-serif;
+    font-size:13px;font-weight:700;color:var(--teal);vertical-align:middle}
+  .hl-r{color:var(--accent-ink);font-weight:700}
+  .mini ul.sym{margin:6px 0;padding-left:1.2em;font-size:14px;color:var(--ink2)}
+  .mini ul.sym strong,.mini p strong{color:var(--ink)}
   var{font-style:italic;font-family:Georgia,"Times New Roman",serif}
   code{font-family:"IBM Plex Mono",monospace;font-size:.88em;background:var(--chip);padding:1px 6px;border-radius:5px}
   pre{background:var(--code-bg);color:var(--code-ink);border-radius:12px;padding:18px 20px;overflow-x:auto;
@@ -289,11 +294,34 @@
     <div class="cap">J は「力 × 時間」ですが、衝突のような一瞬の現象では力そのものは観測も制御もできません。そこで物理エンジンは「速度をどれだけ変えるか」を直接の未知数にします。Δt の長さに左右されず、衝突の前後で速度が不連続に変わる現象をそのまま扱えるのが利点です。</div>
   </div>
   <h3>衝突を「拘束（constraint）」として書き直す</h3>
-  <p>接触は「2つの物体は互いにめり込んではいけない」という条件です。接触点の位置の差を法線方向に射影した量を <var>C</var> とすると、条件は <var>C</var> ≥ 0。これを時間微分すると速度の条件になり、エンジンが実際に解くのはこちらの形です。</p>
+  <p>接触は「2つの物体は互いにめり込んではいけない」という条件です。これを数式にしたのが下の2行で、<strong>1行目は位置の条件（隙間があるか）、2行目はそれを時間微分した速度の条件（隙間が狭まっていないか）</strong>を表します。物理エンジンが毎フレーム実際に解くのは、速度を直接変えられる2行目の形です。</p>
   <div class="formula">
-    <div class="f">C = (p<sub>B</sub> − p<sub>A</sub>) · n − d ≥ 0<br>Ċ = n · (v<sub>B</sub> + ω<sub>B</sub> × r<sub>B</sub> − v<sub>A</sub> − ω<sub>A</sub> × r<sub>A</sub>) ≥ −bias</div>
-    <div class="cap">n は接触法線、r は重心から接触点へのベクトル、d は本来の距離（円なら半径の和など）。「法線方向の相対速度が（めり込み解消分 bias を除いて）負になってはいけない」という不等式拘束です。押す方向のインパルスしか働かない（引っ張れない）ため、解くべきインパルス λ は常に λ ≥ 0 というクランプ付きになります。</div>
+    <div class="f"><span class="flab">① 位置</span>C = (p<sub>B</sub> − p<sub>A</sub>) · n − d ≥ 0</div>
+    <div class="f"><span class="flab">② 速度</span>Ċ = n · { (v<sub>B</sub> + ω<sub>B</sub> × <span class="hl-r">r<sub>B</sub></span>) − (v<sub>A</sub> + ω<sub>A</sub> × <span class="hl-r">r<sub>A</sub></span>) } ≥ bias</div>
+    <div class="cap"><span class="hl-r">r<sub>A</sub>・r<sub>B</sub></span> は2行目にあります（橙色の部分）。1行目に r が出てこないのは、重心同士の距離だけを見ていて、接触点がどこにあるかは関係ないためです。一方、2行目では「接触点がどれだけ速く動いているか」が必要になるので、重心から接触点へのベクトル r が現れます。</div>
   </div>
+  <div class="grid2">
+    <div class="mini">
+      <h4>① C は「隙間」</h4>
+      <ul class="sym">
+        <li><var>p<sub>A</sub></var>、<var>p<sub>B</sub></var>：物体A・Bの<strong>重心位置</strong></li>
+        <li><var>n</var>：接触法線。AからBへ向かう、押し合う方向の単位ベクトル</li>
+        <li>(<var>p<sub>B</sub></var> − <var>p<sub>A</sub></var>) · <var>n</var>：法線方向に見た重心同士の距離</li>
+        <li><var>d</var>：ちょうど接しているときの重心間距離（円同士なら半径の和）</li>
+      </ul>
+      <p>つまり C =（重心間距離）−（接する距離）で、<strong>C &gt; 0 なら離れている、C = 0 でちょうど接触、C &lt; 0 でめり込んでいる</strong>と、符号で状態が分かります。</p>
+    </div>
+    <div class="mini">
+      <h4>② Ċ は「隙間が広がる速さ」</h4>
+      <ul class="sym">
+        <li><span class="hl-r">r<sub>A</sub></span>：Aの重心から接触点へのベクトル（<span class="hl-r">r<sub>B</sub></span> はB側）</li>
+        <li><var>v<sub>A</sub></var> + ω<sub>A</sub> × <span class="hl-r">r<sub>A</sub></span>：A側の<strong>接触点の速度</strong>。重心の速度 <var>v</var> に、回転による速度 ω × <span class="hl-r">r</span> を足したもの（2Dでは ω × r = ω(−r<sub>y</sub>, r<sub>x</sub>)）。B側も同様です</li>
+        <li>その差（B側 − A側）を法線 <var>n</var> へ射影したものが Ċ</li>
+      </ul>
+      <p><strong>Ċ &gt; 0 なら隙間が広がり、Ċ = 0 なら変わらず、Ċ &lt; 0 なら近づいていて、このままだとめり込みます。</strong>逐次インパルス法は、インパルスを与えて速度を変え、この Ċ が負にならないようにします。右辺の bias は、すでにめり込んでいるときに「これだけの速さで離れてほしい」という押し戻しの目標速度です（めり込み解消の分は、めり込んでいなければ 0。大きさは後の節の Baumgarte 係数 β で決まります）。</p>
+    </div>
+  </div>
+  <p>なお、接触は押すことしかできず引っ張れないため、解くべきインパルス λ は常に λ ≥ 0 というクランプ付きになります（詳しくは 02 節）。</p>
   <div class="fig" aria-hidden="true">
     <svg width="520" height="170" viewBox="0 0 520 170" role="img" aria-label="接触する2つの箱と法線・インパルスの図">
       <rect x="70" y="45" width="130" height="90" rx="8" fill="#0f766e" opacity=".85"/>
