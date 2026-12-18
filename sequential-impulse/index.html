@@ -467,10 +467,28 @@
 <!-- ================= CODE ================= -->
 <section id="code">
   <h2><span class="no">05</span>擬似コード — 1フレームの流れ</h2>
+  <p>手順2の<strong>マニフォールド（contact manifold）</strong>は、物理エンジン特有の用語で、<strong>2つの物体が接している部分を表す接触点の集まり</strong>のことです（数学の多様体とは別の使い方です）。衝突検出は、衝突している物体の組ごとにマニフォールドを作り、その中の接触点をすべて集めたものが擬似コードの <code>contacts</code> です。後の反復では、接触点を1つずつ処理します。</p>
+  <div class="grid2">
+    <div class="mini">
+      <h4>接触点が複数になる例</h4>
+      <p>球同士なら接触点は1つだけですが、箱が床に面で乗っている場合、2Dでは箱の底の左右2つの角が接触点になります。この2点をまとめたものが、その箱と床のマニフォールドです。</p>
+      <p>1点だけで支えると箱がその点を中心に回ってしまうため、左右2点で押すことで、倒れずに面で支えられます。</p>
+    </div>
+    <div class="mini">
+      <h4>各接触点が持つ情報と、保持する理由</h4>
+      <ul class="sym">
+        <li>接触点の位置と法線 <var>n</var></li>
+        <li>めり込み量</li>
+        <li>蓄積インパルス λ<sub>n</sub>・λ<sub>t</sub></li>
+        <li>前フレームの同じ接触点と対応付けるためのID（擬似コードの <code>c.id</code>）</li>
+      </ul>
+      <p>マニフォールドをフレーム間で保持しておくと、前回の λ を初期値にするウォームスタート（03節）ができます。擬似コードの <code>cache</code> は、そのために λ を保存しているものです。</p>
+    </div>
+  </div>
 <pre><span class="cm">// 1. 外力を積分（重力など）</span>
 <span class="kw">for</span> body <span class="kw">in</span> bodies: body.v += gravity * dt
 
-<span class="cm">// 2. 衝突検出 → 接触（マニフォールド）生成</span>
+<span class="cm">// 2. 衝突検出 → 物体の組ごとに接触点の集まり（マニフォールド）を作り、全接触点を集める</span>
 contacts = <span class="fn">detectCollisions</span>(bodies)
 
 <span class="cm">// 3. 事前計算：有効質量・bias・前フレームの λ を復元</span>
